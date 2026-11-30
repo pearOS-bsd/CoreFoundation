@@ -2,3 +2,7 @@ pearOS-bsd
 Our code in this repository is licensed under the BSD 2-Clause License (see LICENSE).
 Code of other projects under upstream/ keeps its own licence (see the licence files next to it and PROVENANCE.md); it is not covered by LICENSE.
 The rules for the whole project: https://github.com/pearOS-bsd/docs/blob/main/development/LICENSES.md
+
+src/ is reconstructed from the published binaries of cutefish-reef (Copyright 2026 Reion Wong, BSD-3-Clause) and is treated as derived from them:
+BSD-3-Clause, Copyright (c) 2026 Reion Wong. All rights reserved.  The licence headers in the files are kept.
+

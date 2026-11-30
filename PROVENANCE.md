@@ -6,3 +6,9 @@ Everything under `upstream/` is unmodified source of other open projects, copied
 |---|---|---|---|---|
 | `upstream/CF` | apple-oss-distributions/CF | `dc54c6b` | APSL 2.0 (CF of 2021, the last published) | 166 (5259 KB) |
 | `upstream/ravynos-CoreFoundation` | ravynsoft/ravynos Frameworks/CoreFoundation | `60aa4ff4` | APSL 2.0 (CFLite) with ravynOS changes | 173 (5285 KB) |
+| `upstream/swift-corelibs-corefoundation` | swiftlang/swift-corelibs-foundation, `Sources/CoreFoundation` (copied from pearOS-bsd/reef-src) | `swift-6.0-RELEASE` / `59e67895` | Apache-2.0 with Runtime Library Exception | one file over 1 MB kept (the build needs it: `CFUniCharBitmapData.inc.h`) |
+| `upstream/swift-foundation-icu` | swiftlang/swift-foundation-icu, ICU 74 headers (copied from reef-src) | `swift-6.0-RELEASE` / `be50023b` | Unicode licence (ICU) in each header; package Apache-2.0 | headers only |
+| `upstream/swift-corelibs-libdispatch-6.0` | swiftlang/swift-corelibs-libdispatch (copied from reef-src) | `swift-6.0-RELEASE` / `137b6cf3` | Apache-2.0 with Runtime Library Exception | headers and sources |
+
+Not under `upstream/` and not BSD-2-Clause: `src/` comes from pearOS-bsd/reef-src, **BSD-3-Clause, Copyright 2026 Reion Wong** (reconstructed from the published BSD-3-Clause binaries of cutefish-reef 0.1~git20261123144101.f3c1807; see NOTICE).  `compat/`, `patches/`, `build.conf` and `tools/` are ours (the patched upstream files keep their notices).  Left out on purpose: `CFLocaleNames.c`, `CFTableEncodings.c` and the patch that uses them, which wrap data tables cut out of the original binary at build time.
+

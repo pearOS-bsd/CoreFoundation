@@ -1,0 +1,130 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: BSD-2-Clause
+"""Build CoreFoundation (Mach-O x86_64) from build.conf, with no Apple SDK and no Apple or third-party binary.
+
+    tools/build.py OUT [--compare APPLE_COREFOUNDATION] [--apple-branches] [--sdk HEADERS]... [--cflag FLAG]...
+
+OUT/CoreFoundation is linked with -undefined dynamic_lookup (what it still needs is listed in OUT/undefined.txt). With
+--apple-branches the Linux switches of build.conf (-U__APPLE__ -D__linux__ -D__unix__) are left out, so the sources take
+their Mac paths (Mach ports in the run loop): the goal for pearOS; it measures what is still missing for that. --sdk names a header
+tree used instead of compat/darwin (dyld/tools/sdk makes one from the open sources: WORK/sdk/usr/include). With
+--compare the exports are checked against those of a Mac's CoreFoundation (a file the owner extracted from their own
+shared cache, never kept here): OUT/missing.txt, OUT/extra.txt. Sources that do not compile are reported, not fatal.
+CC, LD64, NM in the environment replace clang, ld64.lld, llvm-nm.
+"""
+import concurrent.futures, os, shlex, shutil, subprocess, sys
+
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def tool(env, *names):
+    for n in (os.environ.get(env), *names):
+        if n and shutil.which(n):
+            return n
+    sys.exit(f"no {env} found")
+
+
+CC = tool("CC", "clang", "/usr/local/llvm21/bin/clang")
+LD = tool("LD64", "ld64.lld", "ld64.lld-19", "ld64.lld-18", "/usr/local/llvm21/bin/ld64.lld", "/usr/lib/llvm-19/bin/ld64.lld", "/usr/lib/llvm-18/bin/ld64.lld")
+NM = tool("NM", "llvm-nm", "llvm-nm-19", "llvm-nm-18", "/usr/local/llvm21/bin/llvm-nm")
+
+
+def conf():
+    c = {}
+    for line in open(os.path.join(REPO, "build.conf")):
+        line = line.split("#")[0].strip()
+        if line:
+            k, v = line.split("=", 1)
+            c[k.strip()] = v.strip()
+    return c
+
+
+def exports(path):
+    out = subprocess.run([NM, "-gU", "--format=just-symbols", path], capture_output=True, text=True, check=True).stdout
+    return {s for s in out.split() if not s.endswith(":")}
+
+
+def main():
+    if len(sys.argv) < 2:
+        sys.exit(__doc__)
+    out = os.path.abspath(sys.argv[1])
+    apple = sys.argv[sys.argv.index("--compare") + 1] if "--compare" in sys.argv else None
+    c = conf()
+    # --sdk may be given several times: the folders are searched in that order
+    sdks = [sys.argv[i + 1] for i, a in enumerate(sys.argv) if a == "--sdk"] or [os.path.join(REPO, "compat", "darwin")]
+    sdk = [x for d in sdks for x in ("-isystem", d)]
+    work = os.path.join(out, "obj")
+    shutil.rmtree(out, ignore_errors=True)
+    overlay = os.path.join(work, "overlay")
+    os.makedirs(overlay)
+    resource = subprocess.run([CC, "-print-resource-dir"], capture_output=True, text=True, check=True).stdout.strip() + "/include"
+    upstream = os.path.join(REPO, c["sourcedir"])
+
+    def patched(source, patch, into):
+        copy = os.path.join(into, os.path.basename(source))
+        shutil.copy(source, copy)
+        subprocess.run(["patch", "-s", "-p0", copy, patch], check=True)
+        return copy
+
+    pinc = os.path.join(REPO, "patches", "include")
+    for h in sorted(os.listdir(pinc)):
+        name = h[: -len(".patch")]
+        for d in ("include", "internalInclude", "."):
+            if os.path.exists(os.path.join(upstream, d, name)):
+                patched(os.path.join(upstream, d, name), os.path.join(pinc, h), overlay)
+                break
+
+    def compile_one(item):
+        n, s = item
+        source = os.path.join(REPO, s) if s.startswith("src/") else os.path.join(upstream, s)
+        extra = []
+        patch = os.path.join(REPO, "patches", os.path.basename(s) + ".patch")
+        if os.path.exists(patch) and not s.startswith("src/"):
+            d = os.path.join(work, f"patched_{n}")
+            os.makedirs(d)
+            extra = ["-iquote", os.path.dirname(source)]
+            source = patched(source, patch, d)
+        obj = os.path.join(work, f"{n}_{os.path.basename(s)}.o")
+        flags = shlex.split((c["cflags"] + " " + c.get("cflags." + s, "")).replace("$REPO", REPO))
+        if "--apple-branches" in sys.argv:
+            flags = [f for f in flags if f not in ("-U__APPLE__", "-D__linux__=1", "-D__unix__=1")]
+            flags += ["-DCF_APPLE_PATHS"]
+            # compat/framework stands in for headers of the Linux build (sys/cdefs.h, pthread.h ...): they would hide the Darwin ones of --sdk
+            linux = os.path.join(REPO, "compat", "framework")
+            flags = [f for i, f in enumerate(flags) if not (f == "-isystem" and flags[i + 1:i + 2] == [linux]) and not (f == linux and flags[i - 1] == "-isystem")]
+        flags += [sys.argv[i + 1] for i, a in enumerate(sys.argv) if a == "--cflag"]
+        cmd = [CC, "--target=x86_64-apple-macos" + c.get("minos", "11.0"), "-O2", "-nostdinc", "-w", "-iquote", os.path.dirname(source), *extra,
+               "-I", overlay, *flags, *sdk, "-isystem", resource, "-c", source, "-o", obj]
+        r = subprocess.run(cmd, capture_output=True, text=True)
+        return s, obj if not r.returncode else None, r.stderr
+
+    sources = c["sources"].split()
+    with concurrent.futures.ThreadPoolExecutor(os.cpu_count()) as pool:
+        results = list(pool.map(compile_one, enumerate(sources)))
+    objects = [o for _, o, _ in results if o]
+    failed = [(s, e) for s, o, e in results if not o]
+    for s, e in failed:
+        first = next((l for l in e.splitlines() if "error" in l), e[:200])
+        print(f"FAILED {s}: {first[:200]}")
+    print(f"compiled: {len(objects)} of {len(sources)}")
+
+    dylib = os.path.join(out, "CoreFoundation")
+    r = subprocess.run([LD, "-arch", "x86_64", "-platform_version", "macos", c.get("minos", "11.0"), c.get("minos", "11.0"), "-dylib",
+                        "-install_name", c["id"], "-current_version", c["version"], "-compatibility_version", c["compat"],
+                        "-undefined", "dynamic_lookup", "-o", dylib, *objects], capture_output=True, text=True)
+    if r.returncode:
+        print("link failed:\n" + r.stderr[-3000:])
+        sys.exit(1)
+    undefined = subprocess.run([NM, "-u", "--format=just-symbols", dylib], capture_output=True, text=True, check=True).stdout.split()
+    open(os.path.join(out, "undefined.txt"), "w").write("\n".join(sorted(undefined)) + "\n")
+    ours = exports(dylib)
+    print(f"linked: {dylib}: {len(ours)} exports, {len(undefined)} undefined")
+    if apple:
+        theirs = exports(apple)
+        open(os.path.join(out, "missing.txt"), "w").write("\n".join(sorted(theirs - ours)) + "\n")
+        open(os.path.join(out, "extra.txt"), "w").write("\n".join(sorted(ours - theirs)) + "\n")
+        print(f"Apple exports {len(theirs)}: ours has {len(theirs & ours)} of them ({100 * len(theirs & ours) // len(theirs)} %), {len(theirs - ours)} missing")
+
+
+if __name__ == "__main__":
+    main()
