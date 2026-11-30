@@ -3,8 +3,8 @@
 //
 // Declarations of the Foundation classes that CoreFoundation messages (written by tools/macho-gen-cf-objc.py from the CF_OBJC_* calls).
 #pragma once
-#include <CoreFoundation/CFBase.h>	// CFIndex: on the Mac paths this header comes before it
-#ifdef CF_APPLE_PATHS
+#ifdef CF_APPLE_PATHS	// on the Mac paths this header comes before CFIndex and the Foundation types are declared
+#include <CoreFoundation/CFBase.h>
 #include <Foundation/NSTypes.h>
 #endif
 @class NSArray, NSMutableArray, NSAttributedString, NSMutableAttributedString, NSCalendar, NSCharacterSet, NSMutableCharacterSet, NSData, NSMutableData, NSDate, NSDictionary, NSMutableDictionary, NSError, NSLocale, NSNumber, NSTimer, NSSet, NSMutableSet, NSInputStream, NSOutputStream, NSString, NSMutableString, NSTimeZone, NSURL;
