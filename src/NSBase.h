@@ -5,6 +5,9 @@
 // The Apple SDK is not used; NSObject itself is implemented by libobjc.
 #pragma once
 #include <objc/objc.h>
+#ifdef CF_APPLE_PATHS
+#include <Foundation/NSTypes.h>
+#endif
 
 @class NSString;
 typedef struct { unsigned long state; id *itemsPtr; unsigned long *mutationsPtr; unsigned long extra[5]; } NSFastEnumerationState;

@@ -2,11 +2,12 @@
 # SPDX-License-Identifier: BSD-2-Clause
 """Build CoreFoundation (Mach-O x86_64) from build.conf, with no Apple SDK and no Apple or third-party binary.
 
-    tools/build.py OUT [--compare APPLE_COREFOUNDATION] [--apple-branches] [--sdk HEADERS]... [--cflag FLAG]...
+    tools/build.py OUT [--compare APPLE_COREFOUNDATION] [--apple-branches [--work DIR]] [--sdk HEADERS]... [--cflag FLAG]...
 
 OUT/CoreFoundation is linked with -undefined dynamic_lookup (what it still needs is listed in OUT/undefined.txt). With
 --apple-branches the Linux switches of build.conf (-U__APPLE__ -D__linux__ -D__unix__) are left out, so the sources take
-their Mac paths (Mach ports in the run loop): the goal for pearOS; it measures what is still missing for that. --sdk names a header
+their Mac paths (Mach ports in the run loop): the goal for pearOS; it measures what is still missing for that. --work DIR is the work directory of dyld's tools/sdk/build-dyld.sh (its header trees): it gives the Mac-path build its
+--sdk folders and flags (needs clang of llvm21 there).  --sdk names a header
 tree used instead of compat/darwin (dyld/tools/sdk makes one from the open sources: WORK/sdk/usr/include). With
 --compare the exports are checked against those of a Mac's CoreFoundation (a file the owner extracted from their own
 shared cache, never kept here): OUT/missing.txt, OUT/extra.txt. Sources that do not compile are reported, not fatal.
@@ -51,7 +52,14 @@ def main():
     apple = sys.argv[sys.argv.index("--compare") + 1] if "--compare" in sys.argv else None
     c = conf()
     # --sdk may be given several times: the folders are searched in that order
-    sdks = [sys.argv[i + 1] for i, a in enumerate(sys.argv) if a == "--sdk"] or [os.path.join(REPO, "compat", "darwin")]
+    sdks = [sys.argv[i + 1] for i, a in enumerate(sys.argv) if a == "--sdk"]
+    cflags = [sys.argv[i + 1] for i, a in enumerate(sys.argv) if a == "--cflag"]
+    if "--work" in sys.argv:
+        w = sys.argv[sys.argv.index("--work") + 1]
+        sdks += [os.path.join(w, p) for p in ("libcxx-cfg/avail", "dyld-sdk/usr/include", "cctools/include", "Libc/stdtime/FreeBSD", "xnu/libsyscall/wrappers/libproc")]
+        # the open headers: no bounds annotations, old C accepted (a wrong guess shows at the link), <stdatomic.h> of the compiler
+        cflags += ["-U__LIBC_STAGED_BOUNDS_SAFETY_ATTRIBUTES", "-Wno-implicit-function-declaration", "-ffreestanding", "-include", "stdatomic.h"]
+    sdks = sdks or [os.path.join(REPO, "compat", "darwin")]
     sdk = [x for d in sdks for x in ("-isystem", d)]
     work = os.path.join(out, "obj")
     shutil.rmtree(out, ignore_errors=True)
@@ -88,11 +96,11 @@ def main():
         flags = shlex.split((c["cflags"] + " " + c.get("cflags." + s, "")).replace("$REPO", REPO))
         if "--apple-branches" in sys.argv:
             flags = [f for f in flags if f not in ("-U__APPLE__", "-D__linux__=1", "-D__unix__=1")]
-            flags += ["-DCF_APPLE_PATHS"]
+            flags += ["-DCF_APPLE_PATHS", "-I", os.path.join(REPO, "compat", "apple"), "-include", os.path.join(REPO, "compat", "apple", "prelude.h")]
             # compat/framework stands in for headers of the Linux build (sys/cdefs.h, pthread.h ...): they would hide the Darwin ones of --sdk
             linux = os.path.join(REPO, "compat", "framework")
             flags = [f for i, f in enumerate(flags) if not (f == "-isystem" and flags[i + 1:i + 2] == [linux]) and not (f == linux and flags[i - 1] == "-isystem")]
-        flags += [sys.argv[i + 1] for i, a in enumerate(sys.argv) if a == "--cflag"]
+        flags += cflags
         cmd = [CC, "--target=x86_64-apple-macos" + c.get("minos", "11.0"), "-O2", "-nostdinc", "-w", "-iquote", os.path.dirname(source), *extra,
                "-I", overlay, *flags, *sdk, "-isystem", resource, "-c", source, "-o", obj]
         r = subprocess.run(cmd, capture_output=True, text=True)

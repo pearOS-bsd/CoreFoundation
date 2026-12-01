@@ -6282,6 +6282,7 @@ extern id objc_msgSend(id, SEL, ...);
 
 NSString *const reefConstant_NSDefaultRunLoopMode __asm__("_NSDefaultRunLoopMode") = @"kCFRunLoopDefaultMode";
 NSString *const reefConstant_NSRunLoopCommonModes __asm__("_NSRunLoopCommonModes") = @"kCFRunLoopCommonModes";
+#ifndef CF_APPLE_PATHS	// on the Mac paths CFSocketStream.c defines these
 NSString *const reefConstant_kCFStreamPropertyShouldCloseNativeSocket __asm__("_kCFStreamPropertyShouldCloseNativeSocket") = @"kCFStreamPropertyShouldCloseNativeSocket";
 NSString *const reefConstant_kCFStreamPropertyAutoErrorOnSystemChange __asm__("_kCFStreamPropertyAutoErrorOnSystemChange") = @"kCFStreamPropertyAutoErrorOnSystemChange";
 NSString *const reefConstant_NSStreamSOCKSProxyConfigurationKey __asm__("_NSStreamSOCKSProxyConfigurationKey") = @"kCFStreamPropertySOCKSProxy";
@@ -6312,6 +6313,7 @@ NSString *const reefConstant_NSStreamSocketSecurityLevelTLSv1 __asm__("_NSStream
 NSString *const reefConstant_kCFStreamSocketSecurityLevelTLSv1 __asm__("_kCFStreamSocketSecurityLevelTLSv1") = @"kCFStreamSocketSecurityLevelTLSv1";
 NSString *const reefConstant_NSStreamSocketSecurityLevelNegotiatedSSL __asm__("_NSStreamSocketSecurityLevelNegotiatedSSL") = @"kCFStreamSocketSecurityLevelNegotiatedSSL";
 NSString *const reefConstant_kCFStreamSocketSecurityLevelNegotiatedSSL __asm__("_kCFStreamSocketSecurityLevelNegotiatedSSL") = @"kCFStreamSocketSecurityLevelNegotiatedSSL";
+#endif
 NSString *const reefConstant_NSGenericException __asm__("_NSGenericException") = @"NSGenericException";
 NSString *const reefConstant_NSRangeException __asm__("_NSRangeException") = @"NSRangeException";
 NSString *const reefConstant_NSInvalidArgumentException __asm__("_NSInvalidArgumentException") = @"NSInvalidArgumentException";

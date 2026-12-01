@@ -269,6 +269,7 @@ CFURLRef CFURLCreateFromFSRef(CFAllocatorRef allocator, const FSRef *fsRef) {
     return CFURLCreateFromFileSystemRepresentation(allocator, (const UInt8 *)path, strlen(path), result == 0 && (st.st_mode & S_IFMT) == S_IFDIR);
 }
 
+#ifndef CF_APPLE_PATHS	// CFURL.c has it on the Mac paths
 CFURLRef CFURLCreateFilePathURL(CFAllocatorRef allocator, CFURLRef url, CFErrorRef *error) {
     if (error) *error = NULL;
     if (!url) return NULL;
@@ -290,3 +291,4 @@ CFURLRef CFURLCreateFilePathURL(CFAllocatorRef allocator, CFURLRef url, CFErrorR
     if (error && !result) *error = CFErrorCreate(allocator, kCFErrorDomainCocoa, 0x106, NULL);
     return result;
 }
+#endif

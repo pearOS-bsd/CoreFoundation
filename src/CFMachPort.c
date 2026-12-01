@@ -10,6 +10,9 @@
 #include <pthread.h>
 #include <stdlib.h>
 
+#ifdef CF_APPLE_PATHS	// the SDK's CFMachPort.h declares them
+#include <CoreFoundation/CFMachPort.h>
+#else
 typedef struct __CFMachPort *CFMachPortRef;
 typedef struct {
     CFIndex version;
@@ -20,6 +23,7 @@ typedef struct {
 } CFMachPortContext;
 typedef void (*CFMachPortCallBack)(CFMachPortRef port, void *msg, CFIndex size, void *info);
 typedef void (*CFMachPortInvalidationCallBack)(CFMachPortRef port, void *info);
+#endif
 
 struct __CFMachPort {
     CFRuntimeBase _base;

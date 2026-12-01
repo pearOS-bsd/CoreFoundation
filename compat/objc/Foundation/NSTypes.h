@@ -14,3 +14,10 @@ typedef unsigned short unichar;
 typedef NSUInteger NSCalendarUnit;
 typedef NSUInteger NSStringCompareOptions;
 typedef NSInteger NSTimeZoneNameStyle;
+#if defined(__OBJC__) && !defined(REEF_NSCLASSES)
+@interface NSException : NSObject
+@property (readonly, copy) id name;
+@property (readonly, copy) id reason;
+@property (readonly, copy) id userInfo;
+@end
+#endif
