@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: BSD-2-Clause
 """Build CoreFoundation (Mach-O x86_64) from build.conf, with no Apple SDK and no Apple or third-party binary.
 
-    tools/build.py OUT [--compare APPLE_COREFOUNDATION] [--apple-branches [--work DIR]] [--sdk HEADERS]... [--cflag FLAG]...
+    tools/build.py OUT [--compare APPLE_COREFOUNDATION] [--apple-branches [--work DIR]] [--sdk HEADERS]... [--cflag FLAG]... [--install-name PATH]
 
 OUT/CoreFoundation is linked with -undefined dynamic_lookup (what it still needs is listed in OUT/undefined.txt). With
 --apple-branches the Linux switches of build.conf (-U__APPLE__ -D__linux__ -D__unix__) are left out, so the sources take
@@ -58,7 +58,7 @@ def main():
         w = sys.argv[sys.argv.index("--work") + 1]
         sdks += [os.path.join(w, p) for p in ("libcxx-cfg/avail", "dyld-sdk/usr/include", "cctools/include", "Libc/stdtime/FreeBSD", "xnu/libsyscall/wrappers/libproc")]
         # the open headers: no bounds annotations, old C accepted (a wrong guess shows at the link), <stdatomic.h> of the compiler
-        cflags += ["-U__LIBC_STAGED_BOUNDS_SAFETY_ATTRIBUTES", "-Wno-implicit-function-declaration", "-ffreestanding", "-include", "stdatomic.h"]
+        cflags += ["-DXNU_PLATFORM_MacOSX", "-U__LIBC_STAGED_BOUNDS_SAFETY_ATTRIBUTES", "-Wno-implicit-function-declaration", "-ffreestanding", "-include", "stdatomic.h"]
     sdks = sdks or [os.path.join(REPO, "compat", "darwin")]
     sdk = [x for d in sdks for x in ("-isystem", d)]
     work = os.path.join(out, "obj")
@@ -84,15 +84,26 @@ def main():
 
     def compile_one(item):
         n, s = item
-        source = os.path.join(REPO, s) if s.startswith("src/") else os.path.join(upstream, s)
+        # CF:NAME is a file of Apple's CF (upstream/CF); it finds its own headers there first
+        apple_cf = s.startswith("CF:")
+        source = os.path.join(REPO, s) if s.startswith("src/") else os.path.join(REPO, "upstream", "CF", s[3:]) if apple_cf else os.path.join(upstream, s)
         extra = []
-        patch = os.path.join(REPO, "patches", os.path.basename(s) + ".patch")
+        if apple_cf:
+            # alone in a folder: its #include "..." lines must find the headers of the 6.0 base, not the 2021 ones next to it (one runtime layout in the library)
+            d = os.path.join(work, f"applecf_{n}")
+            os.makedirs(d)
+            extra = ["-iquote", upstream, "-I", os.path.join(REPO, "compat", "applecf")]
+            source = shutil.copy(source, d)
+            if os.path.basename(source).startswith("CFXML"):	# the XML parser's own headers: the 6.0 base has none
+                for h in ("CFXMLNode.h", "CFXMLParser.h", "CFXMLInputStream.h"):
+                    shutil.copy(os.path.join(REPO, "upstream", "CF", h), d)
+        patch = os.path.join(REPO, "patches", os.path.basename(s).replace("CF:", "CF_") + ".patch")
         if os.path.exists(patch) and not s.startswith("src/"):
             d = os.path.join(work, f"patched_{n}")
             os.makedirs(d)
-            extra = ["-iquote", os.path.dirname(source)]
+            extra = extra + ["-iquote", os.path.dirname(source)]
             source = patched(source, patch, d)
-        obj = os.path.join(work, f"{n}_{os.path.basename(s)}.o")
+        obj = os.path.join(work, f"{n}_{os.path.basename(s.replace('CF:', 'CF_'))}.o")
         flags = shlex.split((c["cflags"] + " " + c.get("cflags." + s, "")).replace("$REPO", REPO))
         if "--apple-branches" in sys.argv:
             flags = [f for f in flags if f not in ("-U__APPLE__", "-D__linux__=1", "-D__unix__=1")]
@@ -107,6 +118,9 @@ def main():
         return s, obj if not r.returncode else None, r.stderr
 
     sources = c["sources"].split()
+    if "--apple-branches" in sys.argv:
+        drop = c.get("apple-remove", "").split()
+        sources = [x for x in sources if x not in drop] + c.get("apple-add", "").split()
     with concurrent.futures.ThreadPoolExecutor(os.cpu_count()) as pool:
         results = list(pool.map(compile_one, enumerate(sources)))
     objects = [o for _, o, _ in results if o]
@@ -118,7 +132,7 @@ def main():
 
     dylib = os.path.join(out, "CoreFoundation")
     r = subprocess.run([LD, "-arch", "x86_64", "-platform_version", "macos", c.get("minos", "11.0"), c.get("minos", "11.0"), "-dylib",
-                        "-install_name", c["id"], "-current_version", c["version"], "-compatibility_version", c["compat"],
+                        "-install_name", sys.argv[sys.argv.index("--install-name") + 1] if "--install-name" in sys.argv else c["id"], "-current_version", c["version"], "-compatibility_version", c["compat"],
                         "-undefined", "dynamic_lookup", "-o", dylib, *objects], capture_output=True, text=True)
     if r.returncode:
         print("link failed:\n" + r.stderr[-3000:])

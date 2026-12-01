@@ -14,14 +14,20 @@ CoreFoundation (CF types, run loop, preferences, URLs, plists).
     python3 tools/build.py out --compare /path/to/your/Mac/CoreFoundation
 
 ## Where it stands (2026-12-01, against CoreFoundation of macOS 26.7.2 from the owner's shared cache)
-* **Linux paths** (as in reef-src; `-U__APPLE__ -D__linux__`): 100 of 100 files compile and link.  2078 of Apple's 3074 exports (67 %).  Of the 996 missing: 368 `kCF*`/`NS*` constants and functions, 339 private `_CF*`, 171 public `CF*` (52 of them Pasteboard, 26 XML, 13 message port), 46 `__*`, 28 class symbols, 9 ivar offsets.  A name present does not mean it behaves like Apple's.
-* **Mac paths** (`--apple-branches`, with the open SDK of pearOS-bsd/dyld): 87 of 100 compile; no link yet.  Left: `Foundation/NSAttributedString.h`, `mach-o/arch.h`, `sysdir.h`, `tzfile.h`, `asl.h`, availability macros (`CFBundle`, `CFPlatform`, `CFRuntime`), `CFRunLoop.c`, `CFMachPort` and `NSClasses.m` / `CFReefMisc.c` against the real headers; `CFURLCreateFilePathURL` is defined twice.
+* **Mac paths** (`--apple-branches`, the target for pearOS): 105 of 105 files compile and link; every external symbol (521) is found in the system's libraries; **it loads on pearOS and passes `tools/cfcheck`** (strings, numbers, arrays, dictionaries, binary property list round trip), as Apple's does.  2152 of Apple's 3074 exports (70 %).  Mach ports, message ports and XML are Apple's own sources (`upstream/CF`, patched to the 6.0 runtime base: `patches/CF_*.patch`).
+* **Linux paths** (as in reef-src, kept building): 102 of 102, 2078 exports.
+* Built on FreeBSD with dyld's open header tree:
+
+      python3 tools/build.py out --apple-branches --work /root/oss --install-name /tmp/pearCF     # /root/oss: after dyld/tools/sdk/build-dyld.sh
+      sh tools/cfcheck/build.sh out && out/cfcheck /tmp/pearCF                                    # on pearOS
+
+  A name present does not mean it behaves like Apple's.  Not tested: run loop, Mach ports, preferences, notifications, bundles, the Objective-C bridge.
 
 ## What it needs, in order
-1. all files on the Mac paths and a link (Mach run loop instead of epoll; no `reef_host_symbol`);
-2. Mac services instead of in-process stand-ins: `cfprefsd` (CFPreferences), `distnoted` (distributed notifications), Mach `CFMessagePort`;
-3. the missing symbols, and the locale and encoding tables from an open source (ICU);
-4. behaviour tests against the Mac, then replacing the cache's copy (needs dyld to override it, or every library on disk: not studied).
+1. behaviour tests against the Mac for run loop, ports, preferences, bundles, the bridge;
+2. `cfprefsd` (CFPreferences is the 6.0 base's file code), `distnoted` (notification centre is in-process), NSMachPort bridging;
+3. the 922 missing exports; Pasteboard, the locale and encoding tables from open sources;
+4. taking the cache's place: dyld has to override the cached CoreFoundation (or every library on disk).  Not studied.  **The image still uses Apple's.**
 
 ## Upstream sources (starting point)
 `upstream/` holds unmodified source of other open projects (see [PROVENANCE.md](PROVENANCE.md): origin, commit, licence), taken so that this repository starts from working code instead of from nothing.  Our own work goes beside it, not inside it.

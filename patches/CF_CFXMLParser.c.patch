@@ -1,0 +1,19 @@
+--- a/CFXMLParser.c
++++ b/CFXMLParser.c
+@@ -20,6 +20,7 @@
+  *
+  * @APPLE_LICENSE_HEADER_END@
+  */
++/* Modified for pearOS: the runtime base of CoreFoundation 6.0 (state bits through __CFRuntimeGetValue/SetValue; the class is visible to CFRuntime.c). */
+ 
+ /*	CFXMLParser.c
+ 	Copyright (c) 1999-2014, Apple Inc. All rights reserved.
+@@ -77,7 +78,7 @@
+ 
+ static CFTypeID __kCFXMLParserTypeID = _kCFRuntimeNotATypeID;
+ 
+-static const CFRuntimeClass __CFXMLParserClass = {
++const CFRuntimeClass __CFXMLParserClass = {
+     0,
+     "CFXMLParser",
+     NULL,      // init

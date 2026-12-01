@@ -1,0 +1,19 @@
+--- a/CFXMLNode.c
++++ b/CFXMLNode.c
+@@ -20,6 +20,7 @@
+  *
+  * @APPLE_LICENSE_HEADER_END@
+  */
++/* Modified for pearOS: the runtime base of CoreFoundation 6.0 (state bits through __CFRuntimeGetValue/SetValue; the class is visible to CFRuntime.c). */
+ 
+ /*	CFXMLNode.c
+ 	Copyright (c) 1998-2014, Apple Inc. All rights reserved.
+@@ -211,7 +212,7 @@
+ 
+ static CFTypeID __kCFXMLNodeTypeID = _kCFRuntimeNotATypeID;
+ 
+-static const CFRuntimeClass __CFXMLNodeClass = {
++const CFRuntimeClass __CFXMLNodeClass = {
+     0,
+     "CFXMLNode",
+     NULL,      // init

@@ -1,0 +1,78 @@
+--- a/CFMessagePort.c
++++ b/CFMessagePort.c
+@@ -20,6 +20,7 @@
+  *
+  * @APPLE_LICENSE_HEADER_END@
+  */
++/* Modified for pearOS: the runtime base of CoreFoundation 6.0 (state bits through __CFRuntimeGetValue/SetValue; the class is visible to CFRuntime.c). */
+ 
+ /*	CFMessagePort.c
+ 	Copyright (c) 1998-2014, Apple Inc. All rights reserved.
+@@ -88,47 +89,47 @@
+ /* Bit 3 in the base reserved bits is used for is-deallocing state */
+ 
+ CF_INLINE Boolean __CFMessagePortIsValid(CFMessagePortRef ms) {
+-    return (Boolean)__CFBitfieldGetValue(((const CFRuntimeBase *)ms)->_cfinfo[CF_INFO_BITS], 0, 0);
++    return (Boolean)__CFRuntimeGetValue(ms, 0, 0);
+ }
+ 
+ CF_INLINE void __CFMessagePortSetValid(CFMessagePortRef ms) {
+-    __CFBitfieldSetValue(((CFRuntimeBase *)ms)->_cfinfo[CF_INFO_BITS], 0, 0, 1);
++    __CFRuntimeSetValue(ms, 0, 0, 1);
+ }
+ 
+ CF_INLINE void __CFMessagePortUnsetValid(CFMessagePortRef ms) {
+-    __CFBitfieldSetValue(((CFRuntimeBase *)ms)->_cfinfo[CF_INFO_BITS], 0, 0, 0);
++    __CFRuntimeSetValue(ms, 0, 0, 0);
+ }
+ 
+ CF_INLINE Boolean __CFMessagePortExtraMachRef(CFMessagePortRef ms) {
+-    return (Boolean)__CFBitfieldGetValue(((const CFRuntimeBase *)ms)->_cfinfo[CF_INFO_BITS], 1, 1);
++    return (Boolean)__CFRuntimeGetValue(ms, 1, 1);
+ }
+ 
+ CF_INLINE void __CFMessagePortSetExtraMachRef(CFMessagePortRef ms) {
+-    __CFBitfieldSetValue(((CFRuntimeBase *)ms)->_cfinfo[CF_INFO_BITS], 1, 1, 1);
++    __CFRuntimeSetValue(ms, 1, 1, 1);
+ }
+ 
+ CF_INLINE void __CFMessagePortUnsetExtraMachRef(CFMessagePortRef ms) {
+-    __CFBitfieldSetValue(((CFRuntimeBase *)ms)->_cfinfo[CF_INFO_BITS], 1, 1, 0);
++    __CFRuntimeSetValue(ms, 1, 1, 0);
+ }
+ 
+ CF_INLINE Boolean __CFMessagePortIsRemote(CFMessagePortRef ms) {
+-    return (Boolean)__CFBitfieldGetValue(((const CFRuntimeBase *)ms)->_cfinfo[CF_INFO_BITS], 2, 2);
++    return (Boolean)__CFRuntimeGetValue(ms, 2, 2);
+ }
+ 
+ CF_INLINE void __CFMessagePortSetRemote(CFMessagePortRef ms) {
+-    __CFBitfieldSetValue(((CFRuntimeBase *)ms)->_cfinfo[CF_INFO_BITS], 2, 2, 1);
++    __CFRuntimeSetValue(ms, 2, 2, 1);
+ }
+ 
+ CF_INLINE void __CFMessagePortUnsetRemote(CFMessagePortRef ms) {
+-    __CFBitfieldSetValue(((CFRuntimeBase *)ms)->_cfinfo[CF_INFO_BITS], 2, 2, 0);
++    __CFRuntimeSetValue(ms, 2, 2, 0);
+ }
+ 
+ CF_INLINE Boolean __CFMessagePortIsDeallocing(CFMessagePortRef ms) {
+-    return (Boolean)__CFBitfieldGetValue(((const CFRuntimeBase *)ms)->_cfinfo[CF_INFO_BITS], 3, 3);
++    return (Boolean)__CFRuntimeGetValue(ms, 3, 3);
+ }
+ 
+ CF_INLINE void __CFMessagePortSetIsDeallocing(CFMessagePortRef ms) {
+-    __CFBitfieldSetValue(((CFRuntimeBase *)ms)->_cfinfo[CF_INFO_BITS], 3, 3, 1);
++    __CFRuntimeSetValue(ms, 3, 3, 1);
+ }
+ 
+ CF_INLINE void __CFMessagePortLock(CFMessagePortRef ms) {
+@@ -263,7 +264,7 @@
+     CFIndex cnt = 0;
+     if (NULL != __CFAllRemoteMessagePorts) {
+ 	cnt = CFDictionaryGetCount(__CFAllRemoteMessagePorts);
+-	remotePorts = CFAllocatorAllocate(kCFAllocatorSystemDefault, cnt * sizeof(CFMessagePortRef), __kCFAllocatorGCScannedMemory);
++	remotePorts = CFAllocatorAllocate(kCFAllocatorSystemDefault, cnt * sizeof(CFMessagePortRef), 0 /* the GC hint: gone with garbage collection */);
+ 	CFDictionaryGetKeysAndValues(__CFAllRemoteMessagePorts, NULL, (const void **)remotePorts);
+ 	for (CFIndex idx = 0; idx < cnt; idx++) {
+ 	    CFRetain(remotePorts[idx]);
