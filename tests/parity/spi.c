@@ -81,12 +81,12 @@ int main(void)
 		}
 	}
 	{
-		CFURLRef (*f)(CFAllocatorRef, CFURLRef, CFStringRef, Boolean) = dlsym(cf, "_CFURLCreateCopyAppendingPathComponent");
+		CFURLRef (*f)(CFURLRef, CFStringRef, Boolean) = dlsym(cf, "_CFURLCreateCopyAppendingPathComponent");
 		CFURLRef b = CFURLCreateWithFileSystemPath(NULL, CFSTR("/tmp/a dir"), kCFURLPOSIXPathStyle, true);
-		out("_CFURLCreateCopyAppendingPathComponent", "%s", f ? cs(CFURLGetString(f(NULL, b, CFSTR("x y"), false))) : "absent");
+		out("_CFURLCreateCopyAppendingPathComponent", "%s", f ? cs(CFURLGetString(f(b, CFSTR("x y"), false))) : "absent");
 	}
 	{
-		unsigned long long (*up)(void) = dlsym(cf, "_CFGetSystemUptime");
+		double (*up)(void) = dlsym(cf, "_CFGetSystemUptime");
 		out("_CFGetSystemUptime", "%d", up ? up() > 0 : -1);
 	}
 	{
@@ -99,13 +99,13 @@ int main(void)
 	}
 	void *(*push)(void) = dlsym(cf, "_CFAutoreleasePoolPush");
 	void (*pop)(void *) = dlsym(cf, "_CFAutoreleasePoolPop");
-	void (*add)(CFTypeRef) = dlsym(cf, "_CFAutoreleasePoolAddObject");
+	void (*add)(void *, CFTypeRef) = dlsym(cf, "_CFAutoreleasePoolAddObject");
 	out("pool", "%d %d %d", push != NULL, pop != NULL, add != NULL);
 	if (push && pop && add) {
 		CFMutableStringRef s = CFStringCreateMutable(NULL, 0);
 		CFRetain(s);
 		void *pool = push();
-		add(s);
+		add(pool, s);
 		long before = CFGetRetainCount(s);
 		pop(pool);
 		out("pool.release", "%ld %ld", before, (long)CFGetRetainCount(s));
