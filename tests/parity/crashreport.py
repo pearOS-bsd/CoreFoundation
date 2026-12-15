@@ -8,6 +8,8 @@ for f in sys.argv[1:]:
     imgs = b["usedImages"]
     for th in b["threads"]:
         if th.get("triggered"):
-            for fr in th["frames"][:25]:
+            frames = th["frames"]
+            print("   frames:", len(frames))
+            for fr in frames[:6] + frames[-16:]:
                 i = imgs[fr["imageIndex"]]
                 print("  ", i.get("name"), fr.get("symbol"), fr["imageOffset"])
