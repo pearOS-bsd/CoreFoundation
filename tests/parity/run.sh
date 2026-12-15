@@ -11,12 +11,13 @@ build)
 	mkdir -p "$2"
 	for t in $TESTS; do
 		cc -arch x86_64 -mmacosx-version-min=12.0 -w -fblocks -o "$2/$t" "$H/$t.c" -framework CoreFoundation || exit 1
-	done ;;
+	done
+	cc -arch x86_64 -mmacosx-version-min=12.0 -w -dynamiclib -fno-omit-frame-pointer -o "$2/crash.dylib" "$H/crash.c" || exit 1 ;;
 run)
 	mkdir -p "$3"
 	for t in $TESTS; do
 		if [ -n "$4" ]; then
-			DYLD_FRAMEWORK_PATH="$4" "$2/$t" > "$3/$t.out" 2> "$3/$t.err"
+			DYLD_INSERT_LIBRARIES="$2/crash.dylib" DYLD_FRAMEWORK_PATH="$4" "$2/$t" > "$3/$t.out" 2> "$3/$t.err"
 		else
 			"$2/$t" > "$3/$t.out" 2> "$3/$t.err"
 		fi
