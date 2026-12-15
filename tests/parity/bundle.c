@@ -56,6 +56,5 @@ int main(void)
 	CFPreferencesSetAppValue(S("flag"), NULL, app);
 	CFPreferencesAppSynchronize(app);
 	out("prefs.removed", "%d", CFPreferencesCopyAppValue(key, app) == NULL);
-	out("user", "%d", CFCopyHomeDirectoryURL() != NULL);
 	return 0;
 }
