@@ -18,3 +18,36 @@
  	}
  	if (reasonOrDesc) CFRelease(reasonOrDesc);
  	return result;
+@@ -403,7 +403,24 @@
+ 
+ /* Note that there are two entry points for creating CFErrors. This one does it with a presupplied userInfo dictionary.
+ */
++#if DEPLOYMENT_RUNTIME_OBJC
++// pearOS: as on the Mac the first CFError is an object of __NSCFError, a subclass of NSError of Foundation: the class gets its +initialize (Foundation
++// registers there the descriptions of its error domains) before the first one is made; CoreFoundation alone sends no message to it.
++#include <objc/runtime.h>
++extern id objc_msgSend(id, SEL, ...);
++static void __CFErrorInitializeClass(void) {
++    static dispatch_once_t once;
++    dispatch_once(&once, ^{
++        id cls = (id)objc_getClass("__NSCFError");
++        if (cls) objc_msgSend(cls, sel_registerName("class"));
++    });
++}
++#else
++#define __CFErrorInitializeClass()
++#endif
++
+ CFErrorRef CFErrorCreate(CFAllocatorRef allocator, CFStringRef domain, CFIndex code, CFDictionaryRef userInfo) {
++    __CFErrorInitializeClass();
+     __CFGenericValidateType(domain, CFStringGetTypeID());
+     if (userInfo) __CFGenericValidateType(userInfo, CFDictionaryGetTypeID());
+ 
+@@ -420,6 +437,7 @@
+ /* Note that there are two entry points for creating CFErrors. This one does it with individual keys and values which are used to create the userInfo dictionary.
+ */
+ CFErrorRef CFErrorCreateWithUserInfoKeysAndValues(CFAllocatorRef allocator, CFStringRef domain, CFIndex code, const void *const *userInfoKeys, const void *const *userInfoValues, CFIndex numUserInfoValues) {
++    __CFErrorInitializeClass();
+     __CFGenericValidateType(domain, CFStringGetTypeID());
+ 
+     CFErrorRef err = (CFErrorRef)_CFRuntimeCreateInstance(allocator, CFErrorGetTypeID(), sizeof(struct __CFError) - sizeof(CFRuntimeBase), NULL);
