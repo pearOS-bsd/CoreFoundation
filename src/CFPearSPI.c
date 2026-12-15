@@ -9,6 +9,10 @@
 #include <objc/runtime.h>
 #include <mach/mach_time.h>
 #include "CFAttributedString.h"
+#include "CFPreferences.h"
+#include "CFURL.h"
+#include "CFData.h"
+#include "CFDate.h"
 
 extern id objc_autorelease(id);
 extern void *objc_autoreleasePoolPush(void);
@@ -98,14 +102,14 @@ CF_EXPORT Boolean _NSIsNSObject(const void *object) {
 }
 
 // ---- time
-CF_EXPORT double _CFGetSystemUptime(void) {
+CF_EXPORT double CFGetSystemUptime(void) {
     static mach_timebase_info_data_t base;
     if (!base.denom) mach_timebase_info(&base);
     return (double)mach_absolute_time() * base.numer / base.denom / 1e9;
 }
 
 // ---- allocator: the typed variants carry a malloc type for the allocator's tools, not for its behaviour here
-CF_EXPORT void *_CFAllocatorAllocateTyped(CFAllocatorRef allocator, CFIndex size, uint64_t type, CFOptionFlags hint) {
+CF_EXPORT void *CFAllocatorAllocateTyped(CFAllocatorRef allocator, CFIndex size, uint64_t type, CFOptionFlags hint) {
     return CFAllocatorAllocate(allocator, size, hint);
 }
 

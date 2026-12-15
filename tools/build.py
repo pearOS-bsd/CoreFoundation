@@ -58,7 +58,7 @@ def main():
         w = sys.argv[sys.argv.index("--work") + 1]
         sdks += [os.path.join(w, p) for p in ("libcxx-cfg/avail", "dyld-sdk/usr/include", "cctools/include", "Libc/stdtime/FreeBSD", "xnu/libsyscall/wrappers/libproc")]
         # the open headers: no bounds annotations, old C accepted (a wrong guess shows at the link), <stdatomic.h> of the compiler
-        cflags += ["-DXNU_PLATFORM_MacOSX", "-U__LIBC_STAGED_BOUNDS_SAFETY_ATTRIBUTES", "-Wno-implicit-function-declaration", "-ffreestanding", "-include", "stdatomic.h"]
+        cflags += ["-DXNU_PLATFORM_MacOSX", "-U__LIBC_STAGED_BOUNDS_SAFETY_ATTRIBUTES", *([] if os.environ.get("CF_WARN_IMPLICIT") else ["-Wno-implicit-function-declaration"]), "-ffreestanding", "-include", "stdatomic.h"]
     sdks = sdks or [os.path.join(REPO, "compat", "darwin")]
     sdk = [x for d in sdks for x in ("-isystem", d)]
     work = os.path.join(out, "obj")
@@ -112,9 +112,12 @@ def main():
             linux = os.path.join(REPO, "compat", "framework")
             flags = [f for i, f in enumerate(flags) if not (f == "-isystem" and flags[i + 1:i + 2] == [linux]) and not (f == linux and flags[i - 1] == "-isystem")]
         flags += cflags
-        cmd = [CC, "--target=x86_64-apple-macos" + c.get("minos", "11.0"), "-O2", "-nostdinc", "-w", "-iquote", os.path.dirname(source), *extra,
+        cmd = [CC, "--target=x86_64-apple-macos" + c.get("minos", "11.0"), "-O2", "-nostdinc", *(["-Wno-everything", "-Wimplicit-function-declaration"] if os.environ.get("CF_WARN_IMPLICIT") else ["-w"]), "-iquote", os.path.dirname(source), *extra,
                "-I", overlay, *flags, *sdk, "-isystem", resource, "-c", source, "-o", obj]
         r = subprocess.run(cmd, capture_output=True, text=True)
+        if os.environ.get("CF_WARN_IMPLICIT"):	# CF_WARN_IMPLICIT=1: list the calls without a declaration (a pointer result is cut to an int)
+            for line in r.stderr.splitlines():
+                if "undeclared function" in line: print("IMPLICIT", s, line[:240])
         return s, obj if not r.returncode else None, r.stderr
 
     sources = c["sources"].split()

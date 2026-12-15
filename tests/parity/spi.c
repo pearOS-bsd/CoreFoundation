@@ -86,8 +86,8 @@ int main(void)
 		out("_CFURLCreateCopyAppendingPathComponent", "%s", f ? cs(CFURLGetString(f(b, CFSTR("x y"), false))) : "absent");
 	}
 	{
-		double (*up)(void) = dlsym(cf, "_CFGetSystemUptime");
-		out("_CFGetSystemUptime", "%d", up ? up() > 0 : -1);
+		double (*up)(void) = dlsym(cf, "CFGetSystemUptime");
+		out("CFGetSystemUptime", "%d", up ? up() > 0 : -1);
 	}
 	{
 		void *(*pr)(CFStringRef) = dlsym(cf, "_CFPreferencesCopyAppValueWithContainer");
