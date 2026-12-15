@@ -8,6 +8,8 @@
 #include "CFInternal.h"
 #include <objc/runtime.h>
 #include <mach/mach_time.h>
+#include <string.h>
+typedef unsigned long NSUInteger;
 #include "CFAttributedString.h"
 #include "CFPreferences.h"
 #include "CFURL.h"
@@ -146,4 +148,133 @@ CF_EXPORT Boolean _CFPreferencesGetAppBooleanValueWithContainer(CFStringRef key,
 
 CF_EXPORT CFIndex _CFPreferencesGetAppIntegerValueWithContainer(CFStringRef key, CFStringRef applicationID, CFURLRef container, Boolean *keyExistsAndHasValidFormat) {
     return CFPreferencesGetAppIntegerValue(key, applicationID, keyExistsAndHasValidFormat);
+}
+
+// ---- thread sanitizer hooks: variables of ForFoundationOnly.h, empty in a build without the sanitizer (the macros that use them test for NULL)
+void * _Nullable __CFTSANTagMutableArray = NULL;
+void * _Nullable __CFTSANTagMutableDictionary = NULL;
+void * _Nullable __CFTSANTagMutableSet = NULL;
+void * _Nullable __CFTSANTagMutableOrderedSet = NULL;
+void * _Nullable __CFTSANTagMutableData = NULL;
+void (* _Nullable __cf_tsanReadFunction)(void *, void *, void *) = NULL;
+void (* _Nullable __cf_tsanWriteFunction)(void *, void *, void *) = NULL;
+
+// ---- a preference value read as a Boolean: the rules of CFPreferencesGetAppBooleanValue (CFApplicationPreferences.c) on a value in hand
+CF_EXPORT Boolean __CFPreferencesGetBooleanValueWithValue(CFPropertyListRef value, Boolean *keyExistsAndHasValidFormat) {
+    Boolean valid = false, result = false;
+    if (value) {
+        CFTypeID type = CFGetTypeID(value);
+        if (type == CFStringGetTypeID()) {
+            if (CFStringCompare(value, CFSTR("true"), kCFCompareCaseInsensitive) == kCFCompareEqualTo || CFStringCompare(value, CFSTR("YES"), kCFCompareCaseInsensitive) == kCFCompareEqualTo) {
+                valid = true;
+                result = true;
+            } else if (CFStringCompare(value, CFSTR("false"), kCFCompareCaseInsensitive) == kCFCompareEqualTo || CFStringCompare(value, CFSTR("NO"), kCFCompareCaseInsensitive) == kCFCompareEqualTo) {
+                valid = true;
+            }
+        } else if (type == CFNumberGetTypeID()) {
+            if (!CFNumberIsFloatType(value)) {
+                int i;
+                valid = true;
+                CFNumberGetValue(value, kCFNumberIntType, &i);
+                result = i != 0;
+            }
+        } else if (type == CFBooleanGetTypeID()) {
+            valid = true;
+            result = value == kCFBooleanTrue;
+        }
+    }
+    if (keyExistsAndHasValidFormat) *keyExistsAndHasValidFormat = valid;
+    return result;
+}
+
+// ---- NSGetSizeAndAlignment: size and alignment of an Objective-C type encoding, returns the position after the type (layout of the C ABI of x86_64)
+static const char *__CFEncodingSkipQualifiers(const char *t) {
+    while (*t && strchr("rnNoORV", *t)) t++;
+    return t;
+}
+
+static const char *__CFEncodingSkipName(const char *t) {	// "field name" in front of a member of an instance variable's type
+    if (*t == '"') {
+        t++;
+        while (*t && *t != '"') t++;
+        if (*t) t++;
+    }
+    return t;
+}
+
+static const char *__CFEncodingLayout(const char *t, size_t *size, size_t *align) {
+    size_t s = 0, a = 1;
+    t = __CFEncodingSkipQualifiers(t);
+    switch (*t) {
+    case 'c': case 'C': case 'B': s = a = 1; t++; break;
+    case 's': case 'S': s = a = 2; t++; break;
+    case 'i': case 'I': case 'f': s = a = 4; t++; break;
+    case 'l': case 'L': s = a = 4; t++; break;
+    case 'q': case 'Q': case 'd': s = a = 8; t++; break;
+    case 'D': s = a = 16; t++; break;
+    case '*': case ':': case '#': s = a = 8; t++; break;
+    case '@':
+        s = a = 8; t++;
+        if (*t == '?') t++;	// a block
+        else if (*t == '"') { t++; while (*t && *t != '"') t++; if (*t) t++; }	// a class name
+        break;
+    case '^': {
+        size_t ignored, ignoredAlign;
+        s = a = 8; t++;
+        t = __CFEncodingLayout(t, &ignored, &ignoredAlign);
+        break;
+    }
+    case 'v': s = 0; a = 1; t++; break;
+    case '?': s = a = 8; t++; break;	// a function
+    case 'b': {	// bit field: its width rounded up to bytes
+        t++;
+        long bits = 0;
+        while (*t >= '0' && *t <= '9') bits = bits * 10 + (*t++ - '0');
+        s = (size_t)((bits + 7) / 8); a = 1;
+        break;
+    }
+    case '[': {
+        size_t count = 0, es, ea;
+        t++;
+        while (*t >= '0' && *t <= '9') count = count * 10 + (size_t)(*t++ - '0');
+        t = __CFEncodingLayout(t, &es, &ea);
+        if (*t == ']') t++;
+        s = count * es; a = ea;
+        break;
+    }
+    case '{': case '(': {
+        char close = *t == '{' ? '}' : ')';
+        int isUnion = *t == '(';
+        size_t offset = 0, maxSize = 0;
+        t++;
+        while (*t && *t != '=' && *t != close) t++;	// the name
+        if (*t == '=') t++;
+        while (*t && *t != close) {
+            size_t ms, ma;
+            t = __CFEncodingSkipName(t);
+            const char *next = __CFEncodingLayout(t, &ms, &ma);
+            if (next == t) break;
+            t = next;
+            if (ma > a) a = ma;
+            if (isUnion) { if (ms > maxSize) maxSize = ms; }
+            else { offset = (offset + ma - 1) / ma * ma + ms; }
+        }
+        if (*t == close) t++;
+        s = isUnion ? maxSize : offset;
+        s = (s + a - 1) / a * a;
+        break;
+    }
+    default: break;	// not a type: nothing consumed
+    }
+    *size = s;
+    *align = a;
+    return t;
+}
+
+CF_EXPORT const char *NSGetSizeAndAlignment(const char *type, NSUInteger *sizep, NSUInteger *alignp) {
+    size_t size, align;
+    const char *end = __CFEncodingLayout(type, &size, &align);
+    if (sizep) *sizep = size;
+    if (alignp) *alignp = align;
+    return end;
 }
