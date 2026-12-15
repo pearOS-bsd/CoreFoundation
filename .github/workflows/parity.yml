@@ -21,9 +21,7 @@ jobs:
             apple
       - name: Build ours
         run: |
-          brew install lld llvm >/dev/null
-          export PATH="$(brew --prefix lld)/bin:$PATH"
-          CC=clang NM="$(brew --prefix llvm)/bin/llvm-nm" python3 tools/build.py out --apple-branches --sdk "$(xcrun --show-sdk-path)/usr/include"
+          CC=clang LD64=ld NM=nm python3 tools/build.py out --apple-branches --sdk "$(xcrun --show-sdk-path)/usr/include"
           mkdir -p fw/CoreFoundation.framework/Versions/A
           cp out/CoreFoundation fw/CoreFoundation.framework/Versions/A/
           ln -s A fw/CoreFoundation.framework/Versions/Current

@@ -38,10 +38,12 @@ int main(void)
 		outhex("encoding.bytes", d);
 		if (d) CFRelease(d);
 	}
-	CFStringRef f = CFStringCreateWithFormat(NULL, NULL, S("%d %5.2f %s %@ %ld %llu %x %c %C %S %% %-6d| %05d %@ %2$@ "), 42, 3.14159, "cstr", S("obj"), -7L, 18446744073709551615ULL, 255, 'z', (UniChar)0x219, (const UniChar[]){ 'h', 'i', 0 }, 3, 42, kCFNull);
+	CFStringRef f = CFStringCreateWithFormat(NULL, NULL, S("%d %5.2f %s %@ %ld %llu %x %c %C %S %% %-6d| %05d %@"), 42, 3.14159, "cstr", S("obj"), -7L, 18446744073709551615ULL, 255, 'z', (UniChar)0x219, (const UniChar[]){ 'h', 'i', 0 }, 3, 42, kCFNull);
 	out("format", "%s", cs(f));
-	f = CFStringCreateWithFormat(NULL, NULL, S("%2$s %1$s %.*s %zu %qd %lu %g %e"), "one", "two", 2, "abcdef", (size_t)9, 123LL, 4UL, 1e20, 12345.678);
+	f = CFStringCreateWithFormat(NULL, NULL, S("%2$@ %1$@ %3$d"), S("one"), S("two"), 3);
 	out("format.positional", "%s", cs(f));
+	f = CFStringCreateWithFormat(NULL, NULL, S("%.*s %zu %qd %lu %g %e"), 2, "abcdef", (size_t)9, 123LL, 4UL, 1e20, 12345.678);
+	out("format.more", "%s", cs(f));
 	const void *k = S("k"), *v = S("v");
 	CFDictionaryRef o = CFDictionaryCreate(NULL, &k, &v, 1, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
 	f = CFStringCreateWithFormat(NULL, NULL, S("%@ %p"), o, (void *)0);
