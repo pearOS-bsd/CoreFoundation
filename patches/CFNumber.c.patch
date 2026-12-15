@@ -1,0 +1,39 @@
+# pearOS changes to CFNumber.c of CoreFoundation (swift-corelibs-foundation swift-6.0-RELEASE).
+# The patched file is a derived work: Apache License v2.0 with Runtime Library Exception.
+--- CFNumber.c
++++ CFNumber.c
+@@ -1012,7 +1012,7 @@
+ #define MinCachedInt (-1)
+ #define MaxCachedInt (12)
+ #define NotToBeCached (MinCachedInt - 1)
+-static CFNumberRef __CFNumberCache[MaxCachedInt - MinCachedInt + 1] = {NULL};	// Storing CFNumberRefs for range MinCachedInt..MaxCachedInt
++static CFNumberRef __CFNumberCache[4][MaxCachedInt - MinCachedInt + 1] = {{NULL}};	// pearOS: one cache per integer type (a number keeps the type it was made with, as on macOS)	// Storing CFNumberRefs for range MinCachedInt..MaxCachedInt
+ 
+ static inline void __CFNumberInit(CFNumberRef result, CFNumberType type, const void *valuePtr) {
+     __CFAssertIsValidNumberType(type);
+@@ -1126,7 +1126,7 @@
+         case kCFNumberSInt64Type:  {int64_t val = *(int64_t *)valuePtr; if (MinCachedInt <= val && val <= MaxCachedInt) valToBeCached = (int64_t)val; break;}
+         }
+         if (NotToBeCached != valToBeCached) {
+-            CFNumberRef cached = __CFNumberCache[valToBeCached - MinCachedInt];        // Atomic to access the value in the cache
++            CFNumberRef cached = __CFNumberCache[__CFNumberCanonicalTypeIndex[__CFNumberTypeTable[type].canonicalType]][valToBeCached - MinCachedInt];        // Atomic to access the value in the cache
+             if (NULL != cached) return (CFNumberRef)CFRetain(cached);
+         }
+     }
+@@ -1154,15 +1154,12 @@
+ 	// depend on the order and original type in/with which the numbers are created.
+ 	// Forcing the type AFTER it was cached would cause a race condition with other
+ 	// threads pulling the number object out of the cache and using it.
+-        __CFRuntimeSetNumberType(result, (uint8_t)kCFNumberSInt32Type);
+ #pragma GCC diagnostic push
+ #pragma GCC diagnostic ignored "-Wdeprecated"
+-	if (OSAtomicCompareAndSwapPtrBarrier(NULL, (void *)result, (void *volatile *)&__CFNumberCache[valToBeCached - MinCachedInt])) {
++	if (OSAtomicCompareAndSwapPtrBarrier(NULL, (void *)result, (void *volatile *)&__CFNumberCache[__CFNumberCanonicalTypeIndex[origType]][valToBeCached - MinCachedInt])) {
+ #pragma GCC diagnostic pop
+ 	    CFRetain(result);
+ 	} else {
+-	    // Did not cache the number object, put original type back.
+-            __CFRuntimeSetNumberType(result, origType);
+ 	}
+ 	return result;
+     }

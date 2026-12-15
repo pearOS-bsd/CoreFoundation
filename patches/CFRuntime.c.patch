@@ -30,7 +30,29 @@
  #endif
  
  Boolean _CFIsObjC(CFTypeID typeID, void *obj) {
-@@ -615,11 +603,8 @@
+@@ -315,6 +303,12 @@
+     return typeID;
+ }
+ 
++// pearOS: the class of a type whose identifier is fixed on the Mac but that is not in the table above
++CF_PRIVATE CFTypeID __CFRuntimeSetFixedClass(CFTypeID typeID, const CFRuntimeClass * const cls) {
++    __CFRuntimeClassTable[typeID] = (CFRuntimeClass *)cls;
++    return typeID;
++}
++
+ void _CFRuntimeBridgeTypeToClass(CFTypeID cf_typeID, const void *cls_ref) {
+     os_unfair_lock_lock(&__CFBigRuntimeFunnel);
+     __CFRuntimeObjCClassTable[cf_typeID] = (uintptr_t)cls_ref;
+@@ -586,7 +580,7 @@
+         memory->_cfinfoa = (uint32_t)(typeIDMasked | usesDefaultAllocatorMasked);
+     }
+ #endif
+-    memory->_cfisa = 0;
++    memory->_cfisa = __CFISAForTypeID(typeID);	// pearOS: a static instance is an object of its class too (toll-free bridging), as on the Mac
+     if (NULL != cfClass->init) {
+        (cfClass->init)(memory);
+     }
+@@ -615,11 +609,8 @@
  
  CF_PRIVATE void _CFRuntimeSetInstanceTypeIDAndIsa(CFTypeRef cf, CFTypeID newTypeID) {
      _CFRuntimeSetInstanceTypeID(cf, newTypeID);
@@ -44,7 +66,7 @@
  }
  
  
-@@ -719,9 +704,31 @@
+@@ -719,9 +710,31 @@
  #endif
  
  
@@ -79,7 +101,7 @@
  
  
  CFTypeID CFGetTypeID(CFTypeRef cf) {
-@@ -781,13 +788,14 @@
+@@ -781,13 +794,14 @@
  
  CFTypeRef CFRetain(CFTypeRef cf) {
      if (NULL == cf) { CRSetCrashLogMessage("*** CFRetain() called with NULL ***"); HALT; }
@@ -95,7 +117,7 @@
  }
  
  static void _CFRelease(CFTypeRef CF_RELEASES_ARGUMENT cf);
-@@ -799,6 +807,7 @@
+@@ -799,6 +813,7 @@
  
  void CFRelease(CFTypeRef cf) {
      if (NULL == cf) { CRSetCrashLogMessage("*** CFRelease() called with NULL ***"); HALT; }
@@ -103,7 +125,7 @@
      __CFGenericAssertIsCF(cf);
      _CFRelease(cf);
  }
-@@ -883,6 +892,7 @@
+@@ -883,6 +898,7 @@
  
  CFIndex CFGetRetainCount(CFTypeRef cf) {
      if (NULL == cf) { CRSetCrashLogMessage("*** CFGetRetainCount() called with NULL ***"); HALT; }
@@ -111,7 +133,7 @@
      __CFInfoType info = atomic_load(&(((CFRuntimeBase *)cf)->_cfinfoa));
      if (info & RC_CUSTOM_RC_BIT) { // custom ref counting for object
          CFTypeID typeID = __CFTypeIDFromInfo(info);
-@@ -975,6 +985,7 @@
+@@ -975,6 +991,7 @@
  // definition: produces a normally non-NULL debugging description of the object
  CFStringRef CFCopyDescription(CFTypeRef cf) {
      if (NULL == cf) return NULL;
@@ -119,7 +141,7 @@
      // CFTYPE_OBJC_FUNCDISPATCH0(CFStringRef, cf, _copyDescription);  // XXX returns 0 refcounted item under GC
      __CFGenericAssertIsCF(cf);
      if (NULL != __CFRuntimeClassTable[__CFGenericTypeID_inline(cf)]->copyDebugDesc) {
-@@ -987,6 +998,10 @@
+@@ -987,6 +1004,10 @@
  // Definition: if type produces a formatting description, return that string, otherwise NULL
  CF_PRIVATE CFStringRef __CFCopyFormattingDescription(CFTypeRef cf, CFDictionaryRef formatOptions) {
      if (NULL == cf) return NULL;
@@ -130,7 +152,7 @@
      __CFGenericAssertIsCF(cf);
      if (NULL != __CFRuntimeClassTable[__CFGenericTypeID_inline(cf)]->copyFormattingDesc) {
  	return __CFRuntimeClassTable[__CFGenericTypeID_inline(cf)]->copyFormattingDesc(cf, formatOptions);
-@@ -998,6 +1013,7 @@
+@@ -998,6 +1019,7 @@
  
  CFAllocatorRef CFGetAllocator(CFTypeRef cf) {
      if (NULL == cf) return kCFAllocatorSystemDefault;
@@ -138,7 +160,7 @@
      if (_kCFRuntimeIDCFAllocator == __CFGenericTypeID_inline(cf)) {
  	return __CFAllocatorGetAllocator(cf);
      }
-@@ -1165,19 +1181,14 @@
+@@ -1165,19 +1187,14 @@
  
  CF_PRIVATE os_unfair_recursive_lock CFPlugInGlobalDataLock;
  

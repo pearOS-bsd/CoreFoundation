@@ -44,7 +44,8 @@ static const CFRuntimeClass centerClass = {
 };
 
 static void createCenters(void) {
-    centerTypeID = _CFRuntimeRegisterClass(&centerClass);
+    extern CFTypeID __CFRuntimeSetFixedClass(CFTypeID, const CFRuntimeClass * const);
+    centerTypeID = __CFRuntimeSetFixedClass(52 /* _kCFRuntimeIDCFNotificationCenter */, &centerClass);	// pearOS: the Mac's number
     for (int i = 0; i < 3; i++) {
         struct __CFNotificationCenter *c = (struct __CFNotificationCenter *)_CFRuntimeCreateInstance(kCFAllocatorSystemDefault, centerTypeID, sizeof(struct __CFNotificationCenter) - sizeof(CFRuntimeBase), NULL);
         c->_kind = i;

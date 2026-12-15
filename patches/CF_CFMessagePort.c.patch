@@ -1,5 +1,5 @@
---- a/CFMessagePort.c
-+++ b/CFMessagePort.c
+--- CFMessagePort.c
++++ CFMessagePort.c
 @@ -20,6 +20,7 @@
   *
   * @APPLE_LICENSE_HEADER_END@
@@ -76,3 +76,13 @@
  	CFDictionaryGetKeysAndValues(__CFAllRemoteMessagePorts, NULL, (const void **)remotePorts);
  	for (CFIndex idx = 0; idx < cnt; idx++) {
  	    CFRetain(remotePorts[idx]);
+@@ -296,7 +297,8 @@
+ 
+ CFTypeID CFMessagePortGetTypeID(void) {
+     static dispatch_once_t initOnce;
+-    dispatch_once(&initOnce, ^{ __kCFMessagePortTypeID = _CFRuntimeRegisterClass(&__CFMessagePortClass); });
++    extern CFTypeID __CFRuntimeSetFixedClass(CFTypeID, const CFRuntimeClass * const);
++    dispatch_once(&initOnce, ^{ __kCFMessagePortTypeID = __CFRuntimeSetFixedClass(_kCFRuntimeIDCFMessagePort, &__CFMessagePortClass); });	// pearOS: the Mac's number
+     return __kCFMessagePortTypeID;
+ }
+ 
