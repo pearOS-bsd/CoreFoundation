@@ -167,7 +167,7 @@
 -#if TARGET_OS_LINUX || TARGET_OS_BSD || TARGET_OS_WASI
 +// pearOS: on the Mac paths too: nothing else calls it at load time, and until it has run no object has a class (no toll-free bridging)
 +#if TARGET_OS_MAC
-+__attribute__((visibility("default"))) void __CFInitialize(void) __attribute__ ((constructor));	// exported as on the Mac: Foundation binds it
++__attribute__((visibility("default"))) void __CFInitialize(void) __attribute__ ((constructor(101)));	// exported as on the Mac: Foundation binds it; before every other initializer of the library (the type table must be filled before the first allocation)
 +#elif TARGET_OS_LINUX || TARGET_OS_BSD || TARGET_OS_WASI
  static void __CFInitialize(void) __attribute__ ((constructor));
  #endif
