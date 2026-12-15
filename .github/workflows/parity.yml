@@ -1,0 +1,44 @@
+# The same test programs with Apple's CoreFoundation and with ours (DYLD_FRAMEWORK_PATH) on a Mac; the outputs are compared.
+name: parity
+on:
+  push:
+    paths: ['src/**', 'compat/**', 'patches/**', 'tools/**', 'tests/**', 'build.conf', '.github/workflows/parity.yml']
+  workflow_dispatch:
+jobs:
+  parity:
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apple's CoreFoundation
+        run: |
+          sh tests/parity/run.sh build bin
+          sh tests/parity/run.sh run bin apple
+      - uses: actions/upload-artifact@v4
+        with:
+          name: parity-apple
+          path: |
+            bin
+            apple
+      - name: Build ours
+        run: |
+          brew install lld llvm >/dev/null
+          export PATH="$(brew --prefix lld)/bin:$PATH"
+          CC=clang NM="$(brew --prefix llvm)/bin/llvm-nm" python3 tools/build.py out --apple-branches --sdk "$(xcrun --show-sdk-path)/usr/include"
+          mkdir -p fw/CoreFoundation.framework/Versions/A
+          cp out/CoreFoundation fw/CoreFoundation.framework/Versions/A/
+          ln -s A fw/CoreFoundation.framework/Versions/Current
+          ln -s Versions/Current/CoreFoundation fw/CoreFoundation.framework/CoreFoundation
+          codesign -f -s - fw/CoreFoundation.framework/Versions/A/CoreFoundation
+      - name: Ours
+        run: |
+          sh tests/parity/run.sh run bin ours "$PWD/fw"
+          sh tests/parity/run.sh compare apple ours | tee compare.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: parity-ours
+          path: |
+            ours
+            fw
+            compare.txt
+            out/undefined.txt
