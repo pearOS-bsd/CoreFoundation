@@ -16,8 +16,6 @@ int main(void)
 		"_kCFURLVolumeDeviceIDKey",
 		"_kCFURLVolumeIsIgnoringOwnershipKey",
 		"_kCFURLVolumeRefNumKey",
-		"_kCFXNotificationConfigurationCustomDistributedConfiguration",
-		"_kCFXNotificationConfigurationCustomLocalConfiguration",
 		"NSDateFormatterPatternLiteralKey",
 		"NSDateFormatterPatternRangeKey",
 		"NSDateFormatterPatternStringKey",
@@ -69,6 +67,35 @@ int main(void)
 			line[n] = 0;
 		}
 		out(is[i], "%s", line);
+	}
+	/* the URL accessors the system's libraries import under a private name: the same answers as the public ones? */
+	const char *urls[] = { "http://user:pw@host.example:8080/a/b%20c/d.tar.gz?q=1&r=2#frag", "file:///Applications/Safari.app/", "rel/path.txt", "mailto:a@b.c" };
+	const char *acc[] = { "_CFURLCopyHostName", "_CFURLCopyPath", "_CFURLCopyUserName", "_CFURLCopyPassword", "_CFURLCopyQueryString", "_CFURLCopyFragment" };
+	for (unsigned i = 0; i < sizeof acc / sizeof *acc; i++) {
+		CFStringRef (*f)(CFURLRef) = dlsym(cf, acc[i]);
+		for (unsigned u = 0; u < sizeof urls / sizeof *urls; u++) {
+			CFURLRef x = CFURLCreateWithString(NULL, CFStringCreateWithCString(NULL, urls[u], kCFStringEncodingUTF8), NULL);
+			CFStringRef r = NULL;
+			if (f && x) r = f(x);
+			out(acc[i], "%u %s", u, f ? cs(r) : "absent");
+		}
+	}
+	{
+		CFURLRef (*f)(CFAllocatorRef, CFURLRef, CFStringRef, Boolean) = dlsym(cf, "_CFURLCreateCopyAppendingPathComponent");
+		CFURLRef b = CFURLCreateWithFileSystemPath(NULL, CFSTR("/tmp/a dir"), kCFURLPOSIXPathStyle, true);
+		out("_CFURLCreateCopyAppendingPathComponent", "%s", f ? cs(CFURLGetString(f(NULL, b, CFSTR("x y"), false))) : "absent");
+	}
+	{
+		unsigned long long (*up)(void) = dlsym(cf, "_CFGetSystemUptime");
+		out("_CFGetSystemUptime", "%d", up ? up() > 0 : -1);
+	}
+	{
+		void *(*pr)(CFStringRef) = dlsym(cf, "_CFPreferencesCopyAppValueWithContainer");
+		void *(*cp)(CFStringRef, CFStringRef, CFURLRef) = dlsym(cf, "_CFPreferencesCopyAppValueWithContainer");
+		CFPreferencesSetAppValue(CFSTR("spikey"), CFSTR("spival"), CFSTR("org.pearos.parity.spi"));
+		out("_CFPreferencesCopyAppValueWithContainer", "%s", cp ? cs(cp(CFSTR("spikey"), CFSTR("org.pearos.parity.spi"), NULL)) : "absent");
+		CFPreferencesSetAppValue(CFSTR("spikey"), NULL, CFSTR("org.pearos.parity.spi"));
+		(void)pr;
 	}
 	void *(*push)(void) = dlsym(cf, "_CFAutoreleasePoolPush");
 	void (*pop)(void *) = dlsym(cf, "_CFAutoreleasePoolPop");
