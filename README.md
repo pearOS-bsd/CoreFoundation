@@ -2,7 +2,7 @@
 
 CoreFoundation (CF types, run loop, preferences, URLs, plists).
 
-**Status: loads and runs in place of Apple's on macOS 15 (94.5 % of the parity output lines identical); the image still uses Apple's CoreFoundation.**
+**Status: loads and runs in place of Apple's on macOS 15 (94.6 % of the parity output lines identical); the image still uses Apple's CoreFoundation.**
 
 | folder | what |
 |---|---|
@@ -18,7 +18,7 @@ CoreFoundation (CF types, run loop, preferences, URLs, plists).
 The goal is a CoreFoundation that can take the place of Apple's on macOS without anyone noticing.  Measured by running the **same programs with Apple's library and with ours** (`tests/parity`, CI `parity`):
 
 * **Ours really replaces Apple's.**  On a macOS 15 x86_64 runner `DYLD_FRAMEWORK_PATH` makes dyld load our `CoreFoundation` in place of the shared cache's; the cached libraries (Foundation, ...) are rebound to ours (dyld says `symbol 'X' missing from root that overrides ...CoreFoundation` for every symbol of Apple's that they bind and ours lacks), and each test prints `CoreFoundation in use: <path>` (`dladdr`) to prove which one it got.
-* **Result: 537 of 568 output lines identical** to Apple's (94.5 %), ten programs (types, strings, property lists, collections, dates and formatters, URLs, run loop with timers, observers, sources, Mach ports, message ports, notification centre, file descriptors and streams, bundles and preferences, private interfaces, CFURLEnumerator), none crashes.  Run loop 38/38, URLs 43/43, CFURLEnumerator 97/97, private interfaces 86/86.
+* **Result: 547 of 578 output lines identical** to Apple's (94.6 %), eleven programs (types, strings, property lists, collections, dates and formatters, URLs, run loop with timers, observers, sources, Mach ports, message ports, notification centre, file descriptors and streams, bundles and preferences, private interfaces, CFURLEnumerator, file calls), none crashes.  Run loop 38/38, URLs 43/43, CFURLEnumerator 97/97, private interfaces 86/86, file calls 10/10.
 * **Exports: 2232 of Apple's 3074** (72.6 %; it was 2152).  Mach paths: 107 of 107 files compile.  Linux paths (CI `build`): 102 of 102.
 * **What other libraries need:** loading ours under Apple's Foundation on macOS 15 leaves 124 symbols that cached libraries bind and ours lacks (it was 203 before `src/CFPearSPI.c`).  Of the 133 CoreFoundation symbols imported by the 37 programs of ours on the lab VM, 125 exist; missing: `NSMutableOrderedSet`, `_CFPrefSetInvalidPropertyListDeletionEnabled`, `_CFPreferencesCopyApplicationMap`, `_CFPreferencesCopyInUseContainerURLMatchingApplication`, `_CFPreferencesFlushCachesForIdentifier`, `_CFPrefsSetSynchronizeIsSynchronous`, `_CFPrefsSynchronizeForProcessTermination`, `_CFXPreferencesGetByHostIdentifierString`.
 * **On pearOS** (darwinator, our dyld): the same programs run with ours (`p1` of `d/darwin/cfprefsd/test` gives the same output as with Apple's); the run loop test hangs on pearOS with Apple's library as well (kernel side, not CF).
@@ -29,7 +29,7 @@ What made the difference (all found by the parity runs): `__CFInitialize` was ne
 * **Tagged pointers and Foundation's own collection classes**: on the Mac `CFArrayCreate` and friends give `__NSArrayI` ..., short strings and dates are tagged pointers, so `CFCopyDescription`/`%@` of them is Foundation's text (`(\n    x,\n ...)`), ours is CF's (`<CFArray ...>`).  9 lines of the tests.  Needs the native classes (the Foundation repository).
 * **CJK encodings** (Shift JIS, EUC-JP, GB 18030, ISO Latin 2 ...): the converter is found but converts only the first characters (ICU callback behaviour of the system's libicucore against the 6.0 code); about 6 lines.
 * **Error descriptions of NSError domains** (Cocoa 3840 text, POSIX failure reason): Foundation's `-localizedDescription` is not reached from CFError of ours; 4 lines.
-* **Preferences** are the 6.0 base's file code, not `cfprefsd` (`CFPreferencesAppSynchronize` answers 0 where Apple's answers 1); the preferences calls of NSUserDefaults (`_CFXPreferences*`, `_CFPrefs*`) and the container variants (container ignored) are partly missing.
+* **Preferences** are the 6.0 base's file code, not `cfprefsd`: on macOS `CFPreferencesAppSynchronize` answers 0 and **no plist file is written** (Apple's writes `~/Library/Preferences/<id>.plist`), although the calls under it (`mkstemp`, `CFURLWriteDataAndPropertiesToResource`, plist bytes, destroy) answer exactly as Apple's (`tests/parity/files.c`, 10/10); on pearOS the file is written.  Cause not found; the preferences calls of NSUserDefaults (`_CFXPreferences*`, `_CFPrefs*`) and the container variants (container ignored) are partly missing.
 * `CFNotificationCenter` is the old in-process one: Foundation's new `NSNotificationCenter` binds `_CFXNotification*` (11 functions) which are missing.
 * Other missing private interfaces are listed by `tests/parity` runs (CI artifact `parity-ours/ours/*.err`).  `NSPort`, `NSMachPort`, `NSOrderedSet`, `NSBlock`, `NSDateComponents`, `NSFileSecurity` classes (Apple's CF carries them) are not there.
 * Values that differ by data only: 7 Unicode character-set counts (Unicode version), time zone abbreviation (`EET` against `GMT+2`), `CFNumberGetValue` lossy conversions (65536 to SInt8 answers true on the Mac), an empty array is not a shared object.
