@@ -61,16 +61,7 @@ jobs:
         if: always()
         run: |
           sleep 5
-          for f in $(ls -t ~/Library/Logs/DiagnosticReports/*.ips 2>/dev/null | head -3); do echo "== $f"; python3 -c "
-import json,sys
-t=open('$f').read().split('\n',1)
-b=json.loads(t[1]); print(b.get('procName'), b.get('exception'), b.get('termination'))
-imgs=b['usedImages']
-for th in b['threads']:
-    if th.get('triggered'):
-        for fr in th['frames'][:25]:
-            i=imgs[fr['imageIndex']]; print('  ', i.get('name'), fr.get('symbol'), fr['imageOffset'])
-"; done
+          python3 tests/parity/crashreport.py $(ls -t ~/Library/Logs/DiagnosticReports/*.ips 2>/dev/null | head -3) || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
