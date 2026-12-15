@@ -1,0 +1,13 @@
+# pearOS changes to CFBase.c of CoreFoundation (swift-corelibs-foundation swift-6.0-RELEASE).
+# The patched file is a derived work: Apache License v2.0 with Runtime Library Exception.
+--- CFBase.c
++++ CFBase.c
+@@ -809,7 +809,7 @@
+ 
+ DECLARE_STATIC_CLASS_REF(NSNull);
+ 
+-struct __CFNull _CF_CONSTANT_OBJECT_BACKING __kCFNull = {
++struct __CFNull __kCFNull = {	// pearOS: not constant, __CFBridgeInitialize gives it the class NSNull
+     INIT_CFRUNTIME_BASE_WITH_CLASS(NSNull, _kCFRuntimeIDCFNull)
+ };
+ const CFNullRef kCFNull = &__kCFNull;

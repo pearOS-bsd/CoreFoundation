@@ -1,0 +1,29 @@
+# pearOS: the static objects of CoreFoundation (allocators, booleans, numbers) take the Objective-C class of their type, as on the Mac.
+# The patched file is a derived work: Apache License v2.0 with Runtime Library Exception.
+--- ForFoundationOnly.h
++++ ForFoundationOnly.h
+@@ -780,9 +780,24 @@
+ 
+ #else // if !DEPLOYMENT_RUNTIME_SWIFT
+ 
++#if DEPLOYMENT_RUNTIME_OBJC && defined(CF_APPLE_PATHS)
++// pearOS: with the Objective-C runtime the static objects of the library (the allocators, the booleans, the numbers) are objects of the classes of
++// NSClasses.m; the others (NSNull, a class of Foundation) are given theirs when the library is initialized.
++extern char OBJC_CLASS_$___NSCFType, OBJC_CLASS_$___NSCFBoolean, OBJC_CLASS_$___NSCFNumber;
++#define STATIC_CLASS_REF_CLASS___NSCFType (&OBJC_CLASS_$___NSCFType)
++#define STATIC_CLASS_REF_CLASS___NSCFBoolean (&OBJC_CLASS_$___NSCFBoolean)
++#define STATIC_CLASS_REF_CLASS___NSCFNumber (&OBJC_CLASS_$___NSCFNumber)
++#define STATIC_CLASS_REF_CLASS_NSNull NULL
++#define STATIC_CLASS_REF_CLASS_NSMutableData NULL
++#define STATIC_CLASS_REF_PASTE(x, y) x ## y
++#define STATIC_CLASS_REF_EXPAND(CLASSNAME) STATIC_CLASS_REF_PASTE(STATIC_CLASS_REF_CLASS_, CLASSNAME)
++#define STATIC_CLASS_REF(CLASSNAME) STATIC_CLASS_REF_EXPAND(CLASSNAME)
++#define DECLARE_STATIC_CLASS_REF(...)
++#else
+ // We don't need static class refs if CF is used standalone, as there's no Swift or ObjC runtime to interoperate with.
+ #define STATIC_CLASS_REF(...) NULL
+ #define DECLARE_STATIC_CLASS_REF(...)
++#endif
+ 
+ #endif
+ 

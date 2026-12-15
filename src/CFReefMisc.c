@@ -142,4 +142,7 @@ CF_PRIVATE void __CFBridgeInitialize(void) {
     const void *type = objc_getClass("__NSCFType");
     for (CFTypeID idx = 0; idx < 1024; idx++) _CFRuntimeBridgeTypeToClass(idx, type);
     for (CFIndex idx = 0; idx < sizeof(classes) / sizeof(classes[0]); idx++) _CFRuntimeBridgeTypeToClass(classes[idx].typeID, objc_getClass(classes[idx].className));
+    // kCFNull is a static object of the class NSNull (of Foundation: when it is not loaded the object has none, and CoreFoundation alone works with that)
+    extern const CFNullRef kCFNull;
+    *(uintptr_t *)kCFNull = (uintptr_t)objc_getClass("NSNull");
 }
