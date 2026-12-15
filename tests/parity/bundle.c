@@ -2,6 +2,7 @@
 /* CFBundle on a bundle made here, and CFPreferences in a domain of the test */
 #include "t.h"
 #include <sys/stat.h>
+#include <errno.h>
 static void file(const char *path, const char *text)
 {
 	FILE *f = fopen(path, "w");
@@ -46,6 +47,16 @@ int main(void)
 	CFPreferencesSetAppValue(S("flag"), kCFBooleanTrue, app);
 	out("prefs.get", "%s", cs(CFPreferencesCopyAppValue(key, app)));
 	out("prefs.sync", "%d", CFPreferencesAppSynchronize(app));
+	{
+		char f[1024];
+		struct stat st;
+		snprintf(f, sizeof f, "%s/Library/Preferences/%s.plist", getenv("HOME"), cs(app));
+		int r = stat(f, &st);
+		fprintf(stderr, "prefs file %s: stat %d errno %d\n", f, r, r ? errno : 0);
+		snprintf(f, sizeof f, "%s/Library/Preferences", getenv("HOME"));
+		r = stat(f, &st);
+		fprintf(stderr, "prefs dir %s: stat %d errno %d mode %o\n", f, r, r ? errno : 0, (unsigned)st.st_mode);
+	}
 	Boolean ok = 0;
 	out("prefs.int", "%ld %d", (long)CFPreferencesGetAppIntegerValue(S("number"), app, &ok), ok);
 	out("prefs.bool", "%d %d", CFPreferencesGetAppBooleanValue(S("flag"), app, &ok), ok);
