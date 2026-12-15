@@ -50,7 +50,7 @@ int main(void)
 	{
 		extern CFArrayRef CFCopySearchPathForDirectoriesInDomains(int directory, unsigned long domainMask, Boolean expandTilde);
 		CFArrayRef paths = CFCopySearchPathForDirectoriesInDomains(5 /* library */, 0xffff, true);
-		for (CFIndex i = 0; paths && i < CFArrayGetCount(paths); i++) fprintf(stderr, "library path %ld: %s\n", (long)i, cs(CFArrayGetValueAtIndex(paths, i)));
+		for (CFIndex i = 0; paths && i < CFArrayGetCount(paths); i++) fprintf(stderr, "library path %ld: %s\n", (long)i, cs(CFURLCopyFileSystemPath(CFArrayGetValueAtIndex(paths, i), kCFURLPOSIXPathStyle)));
 		char f[1024];
 		struct stat st;
 		snprintf(f, sizeof f, "%s/Library/Preferences/%s.plist", getenv("HOME"), cs(app));
