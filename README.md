@@ -2,32 +2,45 @@
 
 CoreFoundation (CF types, run loop, preferences, URLs, plists).
 
-**Status: started, not usable yet; the image still uses Apple's CoreFoundation.**
+**Status: loads and runs in place of Apple's on macOS 15 (94.5 % of the parity output lines identical); the image still uses Apple's CoreFoundation.**
 
 | folder | what |
 |---|---|
 | `upstream/swift-corelibs-corefoundation` | the base: CoreFoundation 6.0 of swift-corelibs-foundation (newer than Apple's last `CF` drop) |
-| `src/` | what that base lacks on a Mac: the toll-free bridge classes (`NSClasses.m`), `NSInvocation`, notification centre, ports, streams (from reef-src, BSD-3-Clause) |
+| `src/` | what that base lacks on a Mac (own files: `CFPearSPI.c`, `CFURLEnumerator.c`, BSD-2-Clause): the toll-free bridge classes (`NSClasses.m`), `NSInvocation`, notification centre, ports, streams (from reef-src, BSD-3-Clause) |
 | `patches/`, `compat/`, `build.conf` | changes to upstream files, headers, per-file flags |
 | `tools/build.py` | build and compare with a Mac's CoreFoundation |
+| `tests/parity` | the same programs with Apple's CoreFoundation and with ours, outputs compared (CI `parity`) |
 
     python3 tools/build.py out --compare /path/to/your/Mac/CoreFoundation
 
-## Where it stands (2026-12-01, against CoreFoundation of macOS 26.7.2 from the owner's shared cache)
-* **Mac paths** (`--apple-branches`, the target for pearOS): 105 of 105 files compile and link; every external symbol (521) is found in the system's libraries; **it loads on pearOS and passes `tools/cfcheck`** (strings, numbers, arrays, dictionaries, binary property list round trip), as Apple's does.  2152 of Apple's 3074 exports (70 %).  Mach ports, message ports and XML are Apple's own sources (`upstream/CF`, patched to the 6.0 runtime base: `patches/CF_*.patch`).
-* **Linux paths** (as in reef-src, kept building): 102 of 102, 2078 exports.
-* Built on FreeBSD with dyld's open header tree:
+## Where it stands (2026-12-15): ours in place of Apple's on a Mac
+The goal is a CoreFoundation that can take the place of Apple's on macOS without anyone noticing.  Measured by running the **same programs with Apple's library and with ours** (`tests/parity`, CI `parity`):
 
-      python3 tools/build.py out --apple-branches --work /root/oss --install-name /tmp/pearCF     # /root/oss: after dyld/tools/sdk/build-dyld.sh
-      sh tools/cfcheck/build.sh out && out/cfcheck /tmp/pearCF                                    # on pearOS
+* **Ours really replaces Apple's.**  On a macOS 15 x86_64 runner `DYLD_FRAMEWORK_PATH` makes dyld load our `CoreFoundation` in place of the shared cache's; the cached libraries (Foundation, ...) are rebound to ours (dyld says `symbol 'X' missing from root that overrides ...CoreFoundation` for every symbol of Apple's that they bind and ours lacks), and each test prints `CoreFoundation in use: <path>` (`dladdr`) to prove which one it got.
+* **Result: 537 of 568 output lines identical** to Apple's (94.5 %), ten programs (types, strings, property lists, collections, dates and formatters, URLs, run loop with timers, observers, sources, Mach ports, message ports, notification centre, file descriptors and streams, bundles and preferences, private interfaces, CFURLEnumerator), none crashes.  Run loop 38/38, URLs 43/43, CFURLEnumerator 97/97, private interfaces 86/86.
+* **Exports: 2232 of Apple's 3074** (72.6 %; it was 2152).  Mach paths: 107 of 107 files compile.  Linux paths (CI `build`): 102 of 102.
+* **What other libraries need:** loading ours under Apple's Foundation on macOS 15 leaves 124 symbols that cached libraries bind and ours lacks (it was 203 before `src/CFPearSPI.c`).  Of the 133 CoreFoundation symbols imported by the 37 programs of ours on the lab VM, 125 exist; missing: `NSMutableOrderedSet`, `_CFPrefSetInvalidPropertyListDeletionEnabled`, `_CFPreferencesCopyApplicationMap`, `_CFPreferencesCopyInUseContainerURLMatchingApplication`, `_CFPreferencesFlushCachesForIdentifier`, `_CFPrefsSetSynchronizeIsSynchronous`, `_CFPrefsSynchronizeForProcessTermination`, `_CFXPreferencesGetByHostIdentifierString`.
+* **On pearOS** (darwinator, our dyld): the same programs run with ours (`p1` of `d/darwin/cfprefsd/test` gives the same output as with Apple's); the run loop test hangs on pearOS with Apple's library as well (kernel side, not CF).
 
-  A name present does not mean it behaves like Apple's.  Not tested: run loop, Mach ports, preferences, notifications, bundles, the Objective-C bridge.
+What made the difference (all found by the parity runs): `__CFInitialize` was never called at load on the Mac paths (no object had a class); static objects (allocators, booleans, numbers, null) had no class and the allocator took the CF allocator for a malloc zone (infinite recursion); thread data used key 0 (`pthread_getspecific(0)` answers the thread itself); the type identifiers of Mach port, message port and notification centre are the Mac's (36, 35, 52); small numbers keep their type.
 
-## What it needs, in order
-1. behaviour tests against the Mac for run loop, ports, preferences, bundles, the bridge;
-2. `cfprefsd` (CFPreferences is the 6.0 base's file code), `distnoted` (notification centre is in-process), NSMachPort bridging;
-3. the 922 missing exports; Pasteboard, the locale and encoding tables from open sources;
-4. taking the cache's place: dyld has to override the cached CoreFoundation (or every library on disk).  Not studied.  **The image still uses Apple's.**
+### Not done, with the reason (a name present is not behaviour)
+* **Tagged pointers and Foundation's own collection classes**: on the Mac `CFArrayCreate` and friends give `__NSArrayI` ..., short strings and dates are tagged pointers, so `CFCopyDescription`/`%@` of them is Foundation's text (`(\n    x,\n ...)`), ours is CF's (`<CFArray ...>`).  9 lines of the tests.  Needs the native classes (the Foundation repository).
+* **CJK encodings** (Shift JIS, EUC-JP, GB 18030, ISO Latin 2 ...): the converter is found but converts only the first characters (ICU callback behaviour of the system's libicucore against the 6.0 code); about 6 lines.
+* **Error descriptions of NSError domains** (Cocoa 3840 text, POSIX failure reason): Foundation's `-localizedDescription` is not reached from CFError of ours; 4 lines.
+* **Preferences** are the 6.0 base's file code, not `cfprefsd` (`CFPreferencesAppSynchronize` answers 0 where Apple's answers 1); the preferences calls of NSUserDefaults (`_CFXPreferences*`, `_CFPrefs*`) and the container variants (container ignored) are partly missing.
+* `CFNotificationCenter` is the old in-process one: Foundation's new `NSNotificationCenter` binds `_CFXNotification*` (11 functions) which are missing.
+* Other missing private interfaces are listed by `tests/parity` runs (CI artifact `parity-ours/ours/*.err`).  `NSPort`, `NSMachPort`, `NSOrderedSet`, `NSBlock`, `NSDateComponents`, `NSFileSecurity` classes (Apple's CF carries them) are not there.
+* Values that differ by data only: 7 Unicode character-set counts (Unicode version), time zone abbreviation (`EET` against `GMT+2`), `CFNumberGetValue` lossy conversions (65536 to SInt8 answers true on the Mac), an empty array is not a shared object.
+* Not tested here: the Mac VM (locked by another run, 5 GB free; the macOS runner is the reference), arm64, macOS 26 (the runner is macOS 15).
+
+### Run it
+    sh tests/parity/run.sh build bin                  # on a Mac: compile the programs with its SDK
+    sh tests/parity/run.sh run bin apple              # with Apple's CoreFoundation
+    sh tests/parity/run.sh run bin ours /path/fw      # with ours: fw/CoreFoundation.framework (DYLD_FRAMEWORK_PATH); also on pearOS with binaries built on the Mac
+    sh tests/parity/run.sh compare apple ours
+CI `parity` does all of it (builds ours on FreeBSD against the open header tree, runs both on a macOS runner, prints crash reports).  `CF_WARN_IMPLICIT=1 python3 tools/build.py ...` lists calls without a declaration (a pointer result would be cut to an int).
 
 ## Upstream sources (starting point)
 `upstream/` holds unmodified source of other open projects (see [PROVENANCE.md](PROVENANCE.md): origin, commit, licence), taken so that this repository starts from working code instead of from nothing.  Our own work goes beside it, not inside it.
