@@ -160,17 +160,19 @@
      if (_kCFRuntimeIDCFAllocator == __CFGenericTypeID_inline(cf)) {
  	return __CFAllocatorGetAllocator(cf);
      }
-@@ -1156,7 +1178,8 @@
+@@ -1156,7 +1178,10 @@
  
  
  
 -#if TARGET_OS_LINUX || TARGET_OS_BSD || TARGET_OS_WASI
 +// pearOS: on the Mac paths too: nothing else calls it at load time, and until it has run no object has a class (no toll-free bridging)
-+#if TARGET_OS_MAC || TARGET_OS_LINUX || TARGET_OS_BSD || TARGET_OS_WASI
++#if TARGET_OS_MAC
++__attribute__((visibility("default"))) void __CFInitialize(void) __attribute__ ((constructor));	// exported as on the Mac: Foundation binds it
++#elif TARGET_OS_LINUX || TARGET_OS_BSD || TARGET_OS_WASI
  static void __CFInitialize(void) __attribute__ ((constructor));
  #endif
  #if TARGET_OS_WIN32
-@@ -1165,19 +1188,14 @@
+@@ -1165,19 +1190,14 @@
  
  CF_PRIVATE os_unfair_recursive_lock CFPlugInGlobalDataLock;
  
