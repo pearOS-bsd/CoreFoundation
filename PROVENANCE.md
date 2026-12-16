@@ -12,3 +12,6 @@ Everything under `upstream/` is unmodified source of other open projects, copied
 
 Not under `upstream/` and not BSD-2-Clause: `src/` comes from pearOS-bsd/reef-src, **BSD-3-Clause, Copyright 2026 Reion Wong** (reconstructed from the published BSD-3-Clause binaries of cutefish-reef 0.1~git20261123144101.f3c1807; see NOTICE).  `compat/`, `patches/`, `build.conf` and `tools/` are ours (the patched upstream files keep their notices).  Left out on purpose: `CFLocaleNames.c`, `CFTableEncodings.c` and the patch that uses them, which wrap data tables cut out of the original binary at build time.
 
+
+## src/CFPearEightBitTables.c (2026-12-16)
+Numbers (byte to UTF-16) taken with `tools/gen-eightbit-tables.py` from the Unicode Consortium's published mapping tables: unicode.org/Public/MAPPINGS/VENDORS/APPLE (Mac OS Arabic, Hebrew, Devanagari, Gurmukhi, Gujarati, Thai, Symbol, Dingbats, Croatian, Icelandic, Romanian, Celtic, Gaelic, Farsi, Inuit, Cyrillic with the Ukrainian changes) and unicode.org/Public/MAPPINGS/ISO8859 (8859-11, 14, 16).  Only the code point numbers are kept; the files themselves (with their Apple and Unicode headers) are not in the repository.  Unicode Terms of Use: unicode.org/copyright.html.
