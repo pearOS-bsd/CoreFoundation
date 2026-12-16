@@ -10,7 +10,7 @@ case "$1" in
 build)
 	mkdir -p "$2"
 	for t in $TESTS; do
-		cc -arch x86_64 -mmacosx-version-min=12.0 -w -fblocks -o "$2/$t" "$H/$t.c" -framework CoreFoundation || exit 1
+		cc -arch x86_64 -mmacosx-version-min=12.0 -w -fblocks -o "$2/$t" "$H/$t.c" -framework CoreFoundation -licucore || exit 1
 	done
 	cc -arch x86_64 -mmacosx-version-min=12.0 -w -dynamiclib -fno-omit-frame-pointer -o "$2/crash.dylib" "$H/crash.c" || exit 1 ;;
 run)

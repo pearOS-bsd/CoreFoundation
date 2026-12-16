@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
 /* String encodings: every available encoding, sizes, conversion of text with unmappable characters, partial conversion, decoding */
 #include "t.h"
+#include <unicode/ucnv.h>
 int main(void)
 {
 	start();
@@ -27,6 +28,37 @@ int main(void)
 			out(k, "text%u lossy %ld/%ld %s | strict %ld/%ld | data %ld back %s | tiny %ld/%ld", i, (long)n, (long)used, hex, (long)n2, (long)used2, (long)(d ? CFDataGetLength(d) : -1),
 			    back ? cs(back) : "(null)", (long)small, (long)used);
 		}
+	}
+	/* what the system's ICU does at an unmappable character (CFICUConverters.c relies on the source pointer being after it) */
+	const char *names[] = { "shift_jis", "EUC-JP", "gb18030", "ISO-8859-2" };
+	UChar u[] = { 'A', 0xe9, 0x416, 0x65e5, 0 };
+	for (unsigned i = 0; i < 4; i++) {
+		UErrorCode ec = U_ZERO_ERROR;
+		UConverter *c = ucnv_open(names[i], &ec);
+		out("icu.open", "%s %d max %d", names[i], (int)ec, c ? (int)ucnv_getMaxCharSize(c) : -1);
+		if (!c) continue;
+		ucnv_setFromUCallBack(c, UCNV_FROM_U_CALLBACK_STOP, NULL, NULL, NULL, &ec);
+		char dst[64];
+		char *d = dst;
+		const UChar *src = u;
+		ec = U_ZERO_ERROR;
+		ucnv_fromUnicode(c, &d, dst + 64, &src, u + 4, NULL, true, &ec);
+		UChar bad[8];
+		int8_t bl = 8;
+		UErrorCode e2 = U_ZERO_ERROR;
+		ucnv_getInvalidUChars(c, bad, &bl, &e2);
+		out("icu.stop", "%s err %d consumed %ld produced %ld invalid %d first %x", names[i], (int)ec, (long)(src - u), (long)(d - dst), (int)bl, bl > 0 ? bad[0] : 0);
+		ucnv_close(c);
+		ec = U_ZERO_ERROR;
+		c = ucnv_open(names[i], &ec);
+		ucnv_setSubstChars(c, "?", 1, &ec);
+		d = dst;
+		src = u;
+		ucnv_fromUnicode(c, &d, dst + 64, &src, u + 4, NULL, true, &ec);
+		char hex[200] = "";
+		for (char *p = dst; p < d; p++) snprintf(hex + strlen(hex), 4, "%02x", (unsigned char)*p);
+		out("icu.subst", "%s err %d consumed %ld produced %ld %s", names[i], (int)ec, (long)(src - u), (long)(d - dst), hex);
+		ucnv_close(c);
 	}
 	return 0;
 }
