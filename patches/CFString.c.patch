@@ -1,0 +1,22 @@
+# pearOS changes to CFString.c of CoreFoundation (swift-corelibs-foundation swift-6.0-RELEASE): the largest size of a multi-byte encoding as macOS answers it.
+# The patched file is a derived work: Apache License v2.0 with Runtime Library Exception.
+--- CFString.c
++++ CFString.c
+@@ -476,6 +476,8 @@
+ /* ??? Is returning length when no other answer is available the right thing?
+    !!! All of the (length > (LONG_MAX / N)) type checks are to avoid wrap-around and eventual malloc overflow in the client
+ */
++CF_PRIVATE CFIndex __CFPearEncodingMaxSize(CFIndex length, CFStringEncoding encoding);
++
+ CFIndex CFStringGetMaximumSizeForEncoding(CFIndex length, CFStringEncoding encoding) {
+     if (encoding == kCFStringEncodingUTF8) {
+             return (length > (LONG_MAX / 3)) ? kCFNotFound : (length * 3);
+@@ -499,7 +501,7 @@
+             return length / sizeof(uint8_t);
+ 
+         default:
+-            return length / sizeof(uint8_t);
++            return __CFPearEncodingMaxSize(length, encoding);   // measured on macOS: the converter's largest character, see src/CFPearEncodings.c
+     }
+ }
+ 

@@ -68,7 +68,8 @@ int main(void)
 			CFIndex n2 = CFStringGetBytes(text[i], all, e, 0, false, buf, sizeof buf, &used2);
 			CFDataRef d = CFStringCreateExternalRepresentation(NULL, text[i], e, 0);
 			CFStringRef back = d ? CFStringCreateWithBytes(NULL, CFDataGetBytePtr(d), CFDataGetLength(d), e, false) : NULL;
-			CFIndex small = CFStringGetBytes(text[i], all, e, '?', false, buf, 3, &used);
+			CFIndex small = -1;
+			if ((e & 0xF00) != 0x800) small = CFStringGetBytes(text[i], all, e, '?', false, buf, 3, &used);   /* ISO 2022 (stateful): a buffer of 3 loops, with Apple's too */
 			out(k, "text%u lossy %ld/%ld %s | strict %ld/%ld | data %ld back %s | tiny %ld/%ld", i, (long)n, (long)used, hex, (long)n2, (long)used2, (long)(d ? CFDataGetLength(d) : -1),
 			    back ? cs(back) : "(null)", (long)small, (long)used);
 		}
