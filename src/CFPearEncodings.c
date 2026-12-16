@@ -8,6 +8,8 @@
 #include "CFInternal.h"
 #include "CFStringEncodingConverter.h"
 #include "CFUniChar.h"
+#include "CFUnicodeDecomposition.h"
+#include <_foundation_unicode/ucnv.h>
 #include <string.h>
 
 static CFIndex __CFPearEncodingBytesPerChar(CFStringEncoding encoding) {
@@ -51,19 +53,57 @@ CF_PRIVATE CFIndex __CFPearEncodingMaxSize(CFIndex length, CFStringEncoding enco
 // encoding has a character outside the BMP.  A pair is turned into two units ICU cannot map, so the replacement comes twice.
 CF_PRIVATE CFIndex __CFStringEncodingICUToBytes(const char *icuName, uint32_t flags, const UniChar *characters, CFIndex numChars, CFIndex *usedCharLen, uint8_t *bytes, CFIndex maxByteLen, CFIndex *usedByteLen);
 
+// A single-byte encoding served by ICU: a Latin-1 letter with an accent that the encoding lacks is written without the accent (macOS: e-acute gives "e" in
+// Windows Cyrillic, ISO Latin 4, KOI8-R ...; the other characters, e.g. a-ogonek, give the replacement).  ICU writes the replacement for all of them.
+static Boolean __CFPearIsSingleByteICU(const char *icuName) {
+    UErrorCode ec = U_ZERO_ERROR;
+    UConverter *c = ucnv_open(icuName, &ec);
+    Boolean single = false;
+    if (U_SUCCESS(ec) && c) { single = (1 == ucnv_getMaxCharSize(c)); ucnv_close(c); }
+    return single;
+}
+
+static Boolean __CFPearICUCanWrite(UConverter *c, UniChar u) {
+    char buf[8];
+    UErrorCode ec = U_ZERO_ERROR;
+    ucnv_resetFromUnicode(c);
+    ucnv_fromUChars(c, buf, sizeof buf, (const UChar *)&u, 1, &ec);
+    return U_SUCCESS(ec);
+}
+
 CF_PRIVATE CFIndex __CFPearICUToBytes(CFStringEncoding encoding, const char *icuName, uint32_t flags, const UniChar *characters, CFIndex numChars, CFIndex *usedCharLen, uint8_t *bytes, CFIndex maxByteLen, CFIndex *usedByteLen) {
     Boolean lossy = (0 != (flags & kCFStringEncodingAllowLossyConversion)) || (0 != CFStringEncodingMaskToLossyByte(flags));
-    if (lossy && (encoding & 0xFFF) != 0x100 && __CFPearEncodingBytesPerChar(encoding) != 6) {
-        CFIndex idx, pairs = 0;
-        for (idx = 0; idx + 1 < numChars; idx++) {
-            if (CFUniCharIsSurrogateHighCharacter(characters[idx]) && CFUniCharIsSurrogateLowCharacter(characters[idx + 1])) { pairs++; idx++; }
+    if (lossy && (encoding & 0xFFF) != 0x100) {
+        CFIndex idx;
+        Boolean pairs = false, latin = false;
+        for (idx = 0; idx < numChars; idx++) {
+            if (idx + 1 < numChars && CFUniCharIsSurrogateHighCharacter(characters[idx]) && CFUniCharIsSurrogateLowCharacter(characters[idx + 1])) { pairs = true; idx++; }
+            else if (characters[idx] >= 0xC0 && characters[idx] <= 0xFF) latin = true;
         }
-        if (pairs > 0) {
+        Boolean tablePairs = pairs && __CFPearEncodingBytesPerChar(encoding) != 6;
+        Boolean accents = latin && __CFPearIsSingleByteICU(icuName);
+        if (tablePairs || accents) {
             UniChar *copy = (UniChar *)CFAllocatorAllocate(kCFAllocatorSystemDefault, sizeof(UniChar) * numChars, 0);
             CFIndex result;
             memcpy(copy, characters, sizeof(UniChar) * numChars);
-            for (idx = 0; idx + 1 < numChars; idx++) {
-                if (CFUniCharIsSurrogateHighCharacter(copy[idx]) && CFUniCharIsSurrogateLowCharacter(copy[idx + 1])) { copy[idx] = 0xFFFF; copy[idx + 1] = 0xFFFF; idx++; }
+            if (tablePairs) {
+                for (idx = 0; idx + 1 < numChars; idx++) {
+                    if (CFUniCharIsSurrogateHighCharacter(copy[idx]) && CFUniCharIsSurrogateLowCharacter(copy[idx + 1])) { copy[idx] = 0xFFFF; copy[idx + 1] = 0xFFFF; idx++; }
+                }
+            }
+            if (accents) {
+                UErrorCode ec = U_ZERO_ERROR;
+                UConverter *c = ucnv_open(icuName, &ec);
+                if (U_SUCCESS(ec) && c) {
+                    ucnv_setFromUCallBack(c, UCNV_FROM_U_CALLBACK_STOP, NULL, NULL, NULL, &ec);
+                    for (idx = 0; idx < numChars; idx++) {
+                        if (copy[idx] >= 0xC0 && copy[idx] <= 0xFF && !__CFPearICUCanWrite(c, copy[idx])) {
+                            UTF32Char decomposed[MAX_DECOMPOSED_LENGTH];
+                            if (CFUniCharDecomposeCharacter(copy[idx], decomposed, MAX_DECOMPOSED_LENGTH) > 1 && decomposed[0] < 0x80) copy[idx] = (UniChar)decomposed[0];
+                        }
+                    }
+                    ucnv_close(c);
+                }
             }
             result = __CFStringEncodingICUToBytes(icuName, flags, copy, numChars, usedCharLen, bytes, maxByteLen, usedByteLen);
             CFAllocatorDeallocate(kCFAllocatorSystemDefault, copy);
