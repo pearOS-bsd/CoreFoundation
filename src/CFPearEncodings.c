@@ -15,15 +15,18 @@ CF_PRIVATE CFIndex __CFPearEncodingMaxSize(CFIndex length, CFStringEncoding enco
         case 0x201: case 0x202: case 0x205: case 0x206: case 0x207: case 0x208: case 0x209: case 0x20a: case 0x20b: case 0x20d: case 0x20e: case 0x20f:
         case 0x400: case 0x405: case 0x406: case 0x410: case 0x412: case 0x414: case 0x416: case 0x41b: case 0x41d:
         case 0x500: case 0x501: case 0x502: case 0x503: case 0x504: case 0x505: case 0x506: case 0x507: case 0x508:
-        case 0x600: case 0xb01:
+        case 0x600: case 0xa02: case 0xa04: case 0xb01:
             per = 1;
             break;
         // two bytes
-        case 0x001: case 0x002: case 0x003: case 0x019: case 0x420: case 0x422: case 0xa01:
+        case 0x001: case 0x002: case 0x003: case 0x019: case 0x420: case 0x422: case 0x930: case 0x940: case 0xa01: case 0xa03:
             per = 2;
             break;
         case 0x920:     // EUC-JP
             per = 3;
+            break;
+        case 0x840: case 0xa05:     // ISO 2022-KR ...
+            per = 4;
             break;
         case 0x820:     // ISO 2022-JP
             per = 9;
