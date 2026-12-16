@@ -19,3 +19,23 @@
  #endif
  
          /* Platform converter */
+@@ -771,7 +772,8 @@
+ 
+                         theUsedByteLen += localUsedByteLen;
+                         if (lossyByte) {
+-                            ++usedLen;
++                            // pearOS: macOS replaces a surrogate pair with one lossy byte
++                            usedLen += (usedLen + 1 < numChars && CFUniCharIsSurrogateHighCharacter(characters[usedLen]) && CFUniCharIsSurrogateLowCharacter(characters[usedLen + 1])) ? 2 : 1;
+                             localUsedByteLen = 1;
+                             if (maxByteLen) *(bytes + theUsedByteLen) = lossyByte;
+                         } else {
+@@ -800,7 +802,8 @@
+ 
+                     theUsedByteLen += localUsedByteLen;
+                     if (lossyByte) {
+-                        ++usedLen;
++                        // pearOS: macOS replaces a surrogate pair with one lossy byte
++                        usedLen += (usedLen + 1 < numChars && CFUniCharIsSurrogateHighCharacter(characters[usedLen]) && CFUniCharIsSurrogateLowCharacter(characters[usedLen + 1])) ? 2 : 1;
+                         localUsedByteLen = 1;
+                         if (maxByteLen) *(bytes + theUsedByteLen) = lossyByte;
+                     } else {

@@ -37,3 +37,47 @@
  	}
  	return result;
      }
+@@ -1217,6 +1214,43 @@
+     __CFAssertIsNumber(number);
+     __CFAssertIsValidNumberType(type);
+     uint8_t localMemory[128];
++    // pearOS: macOS keeps these numbers in tagged pointers (no object, no type to check against) and its CFNumberGetValue then
++    // converts them by plain casts and always answers true. Ours are objects, so the same case is decided here.
++    {
++        CFNumberType ntype = __CFNumberGetType(number);
++        CFNumberType ctype = __CFNumberTypeTable[type].canonicalType;
++        if (kCFNumberSInt8Type <= ctype && ctype <= kCFNumberFloat64Type && CFGetAllocator(number) == kCFAllocatorSystemDefault) {
++            const void *data = &(number->_pad);
++            int64_t lv = 0;
++            Boolean tagged = false;
++            if (!__CFNumberTypeTable[ntype].floatBit) {
++                if (0 == __CFNumberTypeTable[ntype].storageBit) {
++                    memmove(&lv, data, sizeof(int64_t));
++                    // 8, 16 and 32 bit integers are always tagged; 64 bit ones when the value fits in 56 bits
++                    tagged = (__CFNumberTypeTable[ntype].canonicalType != kCFNumberSInt64Type) || (-(1LL << 55) <= lv && lv < (1LL << 55));
++                }
++            } else {
++                double dv;
++                if (0 == __CFNumberTypeTable[ntype].storageBit) { Float32 fv; memmove(&fv, data, sizeof(fv)); dv = fv; } else memmove(&dv, data, sizeof(dv));
++                if (dv == dv && !(dv == 0.0 && signbit(dv)) && -(double)(1LL << 55) <= dv && dv < (double)(1LL << 55) && dv == (double)(int64_t)dv) {
++                    lv = (int64_t)dv;
++                    tagged = true;
++                }
++            }
++            if (tagged) {
++                void *p = valuePtr ? valuePtr : localMemory;
++                switch (ctype) {
++                case kCFNumberSInt8Type: *(int8_t *)p = (int8_t)lv; break;
++                case kCFNumberSInt16Type: *(int16_t *)p = (int16_t)lv; break;
++                case kCFNumberSInt32Type: *(int32_t *)p = (int32_t)lv; break;
++                case kCFNumberSInt64Type: *(int64_t *)p = lv; break;
++                case kCFNumberFloat32Type: *(Float32 *)p = (Float32)lv; break;
++                default: *(Float64 *)p = (Float64)lv; break;
++                }
++                return true;
++            }
++        }
++    }
+     Boolean r = __CFNumberGetValueCompat(number, type, valuePtr ? valuePtr : localMemory);
+     return r;
+ }

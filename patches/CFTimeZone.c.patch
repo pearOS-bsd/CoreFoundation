@@ -1,0 +1,30 @@
+# pearOS changes to CFTimeZone.c of CoreFoundation (swift-corelibs-foundation swift-6.0-RELEASE).
+# The patched file is a derived work: Apache License v2.0 with Runtime Library Exception.
+--- CFTimeZone.c
++++ CFTimeZone.c
+@@ -1551,9 +1551,10 @@
+     CFStringRef result;
+     CFIndex idx;
+     __CFGenericValidateType(tz, CFTimeZoneGetTypeID());
+-#if TARGET_OS_WIN32
++// pearOS: macOS answers with the ICU short name of the en_US locale (NSTimeZone abbreviationForDate:), e.g. "GMT+2" for Europe/Bucharest, not the abbreviation of the zone file ("EET").
++#if 1 // TARGET_OS_WIN32
+     UErrorCode status = U_ZERO_ERROR;
+-    UCalendar *ucal = __CFCalendarCreateUCalendar(NULL, CFSTR("C"), tz);
++    UCalendar *ucal = __CFCalendarCreateUCalendar(NULL, CFSTR("en_US"), tz);
+     if (ucal == NULL) {
+       return NULL;
+     }
+@@ -1562,10 +1563,11 @@
+     UCalendarDisplayNameType nameType = ucal_inDaylightTime(ucal, &status) ? UCAL_SHORT_DST : UCAL_SHORT_STANDARD;
+     UChar buffer[64];
+     int32_t length;
+-    length = ucal_getTimeZoneDisplayName(ucal, nameType, "C", buffer, sizeof(buffer), &status);
++    length = ucal_getTimeZoneDisplayName(ucal, nameType, "en_US", buffer, sizeof(buffer), &status);
+ 
+     ucal_close(ucal);
+ 
++    if (U_FAILURE(status)) return NULL;
+     return length <= sizeof(buffer) ? CFStringCreateWithCharacters(kCFAllocatorSystemDefault, buffer, length) : NULL;
+ #else
+     idx = __CFBSearchTZPeriods(tz, at);
