@@ -6,8 +6,11 @@
 // stopped after the first character that did not fit.  The values are not computed from ICU (ICU says 1 for ISO Latin 3 where macOS says 6): they are what
 // macOS 15 answers, taken for every available encoding by tests/parity/encodings.c (the same program runs with Apple's library and with ours).
 #include "CFInternal.h"
+#include "CFStringEncodingConverter.h"
+#include "CFUniChar.h"
+#include <string.h>
 
-CF_PRIVATE CFIndex __CFPearEncodingMaxSize(CFIndex length, CFStringEncoding encoding) {
+static CFIndex __CFPearEncodingBytesPerChar(CFStringEncoding encoding) {
     CFIndex per;
     switch (encoding & 0xFFF) {
         // one byte
@@ -35,5 +38,37 @@ CF_PRIVATE CFIndex __CFPearEncodingMaxSize(CFIndex length, CFStringEncoding enco
             per = 6;
             break;
     }
+    return per;
+}
+
+CF_PRIVATE CFIndex __CFPearEncodingMaxSize(CFIndex length, CFStringEncoding encoding) {
+    CFIndex per = __CFPearEncodingBytesPerChar(encoding);
     return (length > (LONG_MAX / per)) ? kCFNotFound : (length * per);
+}
+
+// Conversion to an encoding that macOS serves with a table of its own (every size above except 6) when a character has to be replaced: macOS writes the
+// replacement once for each UTF-16 unit, ICU once for each code point (an emoji gives "??" there, "?" here).  Only a surrogate pair needs this: no such
+// encoding has a character outside the BMP.  A pair is turned into two units ICU cannot map, so the replacement comes twice.
+CF_PRIVATE CFIndex __CFStringEncodingICUToBytes(const char *icuName, uint32_t flags, const UniChar *characters, CFIndex numChars, CFIndex *usedCharLen, uint8_t *bytes, CFIndex maxByteLen, CFIndex *usedByteLen);
+
+CF_PRIVATE CFIndex __CFPearICUToBytes(CFStringEncoding encoding, const char *icuName, uint32_t flags, const UniChar *characters, CFIndex numChars, CFIndex *usedCharLen, uint8_t *bytes, CFIndex maxByteLen, CFIndex *usedByteLen) {
+    Boolean lossy = (0 != (flags & kCFStringEncodingAllowLossyConversion)) || (0 != CFStringEncodingMaskToLossyByte(flags));
+    if (lossy && (encoding & 0xFFF) != 0x100 && __CFPearEncodingBytesPerChar(encoding) != 6) {
+        CFIndex idx, pairs = 0;
+        for (idx = 0; idx + 1 < numChars; idx++) {
+            if (CFUniCharIsSurrogateHighCharacter(characters[idx]) && CFUniCharIsSurrogateLowCharacter(characters[idx + 1])) { pairs++; idx++; }
+        }
+        if (pairs > 0) {
+            UniChar *copy = (UniChar *)CFAllocatorAllocate(kCFAllocatorSystemDefault, sizeof(UniChar) * numChars, 0);
+            CFIndex result;
+            memcpy(copy, characters, sizeof(UniChar) * numChars);
+            for (idx = 0; idx + 1 < numChars; idx++) {
+                if (CFUniCharIsSurrogateHighCharacter(copy[idx]) && CFUniCharIsSurrogateLowCharacter(copy[idx + 1])) { copy[idx] = 0xFFFF; copy[idx + 1] = 0xFFFF; idx++; }
+            }
+            result = __CFStringEncodingICUToBytes(icuName, flags, copy, numChars, usedCharLen, bytes, maxByteLen, usedByteLen);
+            CFAllocatorDeallocate(kCFAllocatorSystemDefault, copy);
+            return result;
+        }
+    }
+    return __CFStringEncodingICUToBytes(icuName, flags, characters, numChars, usedCharLen, bytes, maxByteLen, usedByteLen);
 }

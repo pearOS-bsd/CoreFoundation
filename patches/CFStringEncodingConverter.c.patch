@@ -1,0 +1,21 @@
+# pearOS changes to CFStringEncodingConverter.c of CoreFoundation (swift-corelibs-foundation swift-6.0-RELEASE): the ICU conversion goes through src/CFPearEncodings.c (lossy rules of macOS).
+# The patched file is a derived work: Apache License v2.0 with Runtime Library Exception.
+--- CFStringEncodingConverter.c
++++ CFStringEncodingConverter.c
+@@ -12,6 +12,7 @@
+ #include "CFArray.h"
+ #include "CFDictionary.h"
+ #include "CFICUConverters.h"
++CF_PRIVATE CFIndex __CFPearICUToBytes(CFStringEncoding encoding, const char *icuName, uint32_t flags, const UniChar *characters, CFIndex numChars, CFIndex *usedCharLen, uint8_t *bytes, CFIndex maxByteLen, CFIndex *usedByteLen);
+ #include "CFUniChar.h"
+ #include "CFPriv.h"
+ #include "CFUnicodeDecomposition.h"
+@@ -700,7 +701,7 @@
+         }
+ 
+ #if TARGET_OS_MAC || TARGET_OS_WIN32 || TARGET_OS_LINUX || TARGET_OS_WASI
+-        if (kCFStringEncodingConverterICU == converter->definition->encodingClass) return __CFStringEncodingICUToBytes((const char *)converter->toBytes, flags, characters, numChars, usedCharLen, bytes, maxByteLen, usedByteLen);
++        if (kCFStringEncodingConverterICU == converter->definition->encodingClass) return __CFPearICUToBytes(encoding, (const char *)converter->toBytes, flags, characters, numChars, usedCharLen, bytes, maxByteLen, usedByteLen);
+ #endif
+ 
+         /* Platform converter */
