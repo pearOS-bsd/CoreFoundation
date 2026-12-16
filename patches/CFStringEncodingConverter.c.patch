@@ -2,7 +2,7 @@
 # The patched file is a derived work: Apache License v2.0 with Runtime Library Exception.
 --- CFStringEncodingConverter.c
 +++ CFStringEncodingConverter.c
-@@ -12,6 +12,7 @@
+@@ -12,12 +12,14 @@
  #include "CFArray.h"
  #include "CFDictionary.h"
  #include "CFICUConverters.h"
@@ -10,7 +10,14 @@
  #include "CFUniChar.h"
  #include "CFPriv.h"
  #include "CFUnicodeDecomposition.h"
-@@ -700,7 +701,7 @@
+ #include "CFStringEncodingConverterExt.h"
+ #include "CFStringEncodingConverterPriv.h"
+ #include <stdlib.h>
++static inline Boolean __CFPearLossyPairAtOnce(CFStringEncoding encoding) { switch (encoding) { case kCFStringEncodingMacArabic: case kCFStringEncodingMacHebrew: case kCFStringEncodingMacDevanagari: case kCFStringEncodingMacGurmukhi: case kCFStringEncodingMacGujarati: case kCFStringEncodingMacCeltic: case kCFStringEncodingMacGaelic: case kCFStringEncodingMacFarsi: return true; default: return false; } }
+ 
+ #if __has_include(<os/lock.h>)
+ #include <os/lock.h>
+@@ -700,7 +702,7 @@
          }
  
  #if TARGET_OS_MAC || TARGET_OS_WIN32 || TARGET_OS_LINUX || TARGET_OS_WASI
@@ -19,23 +26,23 @@
  #endif
  
          /* Platform converter */
-@@ -771,7 +772,8 @@
+@@ -771,7 +773,8 @@
  
                          theUsedByteLen += localUsedByteLen;
                          if (lossyByte) {
 -                            ++usedLen;
-+                            // pearOS: macOS replaces a surrogate pair with one lossy byte
-+                            usedLen += (usedLen + 1 < numChars && CFUniCharIsSurrogateHighCharacter(characters[usedLen]) && CFUniCharIsSurrogateLowCharacter(characters[usedLen + 1])) ? 2 : 1;
++                            // pearOS: macOS 15 does this for Mac Arabic, Hebrew, Devanagari, Gurmukhi, Gujarati, Celtic, Gaelic and Farsi only (the other tables write a lossy byte per UTF-16 unit)
++                            usedLen += (__CFPearLossyPairAtOnce(encoding) && usedLen + 1 < numChars && CFUniCharIsSurrogateHighCharacter(characters[usedLen]) && CFUniCharIsSurrogateLowCharacter(characters[usedLen + 1])) ? 2 : 1;
                              localUsedByteLen = 1;
                              if (maxByteLen) *(bytes + theUsedByteLen) = lossyByte;
                          } else {
-@@ -800,7 +802,8 @@
+@@ -800,7 +803,8 @@
  
                      theUsedByteLen += localUsedByteLen;
                      if (lossyByte) {
 -                        ++usedLen;
-+                        // pearOS: macOS replaces a surrogate pair with one lossy byte
-+                        usedLen += (usedLen + 1 < numChars && CFUniCharIsSurrogateHighCharacter(characters[usedLen]) && CFUniCharIsSurrogateLowCharacter(characters[usedLen + 1])) ? 2 : 1;
++                        // pearOS: macOS 15 does this for Mac Arabic, Hebrew, Devanagari, Gurmukhi, Gujarati, Celtic, Gaelic and Farsi only (the other tables write a lossy byte per UTF-16 unit)
++                        usedLen += (__CFPearLossyPairAtOnce(encoding) && usedLen + 1 < numChars && CFUniCharIsSurrogateHighCharacter(characters[usedLen]) && CFUniCharIsSurrogateLowCharacter(characters[usedLen + 1])) ? 2 : 1;
                          localUsedByteLen = 1;
                          if (maxByteLen) *(bytes + theUsedByteLen) = lossyByte;
                      } else {
