@@ -53,14 +53,15 @@ CF_PRIVATE CFIndex __CFPearEncodingMaxSize(CFIndex length, CFStringEncoding enco
 // encoding has a character outside the BMP.  A pair is turned into two units ICU cannot map, so the replacement comes twice.
 CF_PRIVATE CFIndex __CFStringEncodingICUToBytes(const char *icuName, uint32_t flags, const UniChar *characters, CFIndex numChars, CFIndex *usedCharLen, uint8_t *bytes, CFIndex maxByteLen, CFIndex *usedByteLen);
 
-// A single-byte encoding served by ICU: a Latin-1 letter with an accent that the encoding lacks is written without the accent (macOS: e-acute gives "e" in
-// Windows Cyrillic, ISO Latin 4, KOI8-R ...; the other characters, e.g. a-ogonek, give the replacement).  ICU writes the replacement for all of them.
-static Boolean __CFPearIsSingleByteICU(const char *icuName) {
-    UErrorCode ec = U_ZERO_ERROR;
-    UConverter *c = ucnv_open(icuName, &ec);
-    Boolean single = false;
-    if (U_SUCCESS(ec) && c) { single = (1 == ucnv_getMaxCharSize(c)); ucnv_close(c); }
-    return single;
+// Some encodings that ICU serves: a Latin-1 letter with an accent that the encoding lacks is written without the accent (macOS: e-acute gives "e" in
+// ISO Latin 4, DOS Greek, DOS Hebrew, KOI8-U ...; the other characters, e.g. a-ogonek, give the replacement).  ICU writes the replacement for all of them.
+// Which encodings do it is a property of Apple's converters, not of the character set: the list is what tests/parity/encodings.c measured on macOS 15
+// (in the other single-byte encodings, ISO Cyrillic, DOS Cyrillic, Windows Cyrillic ..., macOS writes the replacement as ICU does).
+static Boolean __CFPearIsSingleByteICU(CFStringEncoding encoding) {
+    switch (encoding) {
+        case 0x204: case 0x411: case 0x413: case 0x417: case 0x419: case 0x41c: case 0x931: case 0xa08: return true;
+    }
+    return false;
 }
 
 static Boolean __CFPearICUCanWrite(UConverter *c, UniChar u) {
@@ -81,7 +82,7 @@ CF_PRIVATE CFIndex __CFPearICUToBytes(CFStringEncoding encoding, const char *icu
             else if (characters[idx] >= 0xC0 && characters[idx] <= 0xFF) latin = true;
         }
         Boolean tablePairs = pairs && __CFPearEncodingBytesPerChar(encoding) != 6;
-        Boolean accents = latin && __CFPearIsSingleByteICU(icuName);
+        Boolean accents = latin && __CFPearIsSingleByteICU(encoding);
         if (tablePairs || accents) {
             UniChar *copy = (UniChar *)CFAllocatorAllocate(kCFAllocatorSystemDefault, sizeof(UniChar) * numChars, 0);
             CFIndex result;
