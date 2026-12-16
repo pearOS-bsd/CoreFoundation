@@ -2,16 +2,35 @@
 # The patched file is a derived work: Apache License v2.0 with Runtime Library Exception.
 --- CFPlatformConverters.c
 +++ CFPlatformConverters.c
-@@ -65,0 +66,3 @@
+@@ -59,7 +59,13 @@
+     .isValidCombiningChar = NULL,
+ };
+ 
 +CF_PRIVATE const CFStringEncodingConverter *__CFPearEightBitConverter(uint32_t encoding);
 +CF_PRIVATE CFStringEncoding *__CFPearEightBitEncodings(CFAllocatorRef allocator, CFIndex *number);
 +
-@@ -66,0 +70,2 @@
+ CF_PRIVATE const CFStringEncodingConverter *__CFStringEncodingGetExternalConverter(uint32_t encoding) {
 +    const CFStringEncodingConverter *eightBit = __CFPearEightBitConverter(encoding);
 +    if (NULL != eightBit) return eightBit;
-@@ -84 +89 @@
++
+ 
+     // we prefer Text Encoding Converter ICU since it's more reliable
+     if (__CFIsPlatformConverterAvailable(encoding)) {
+@@ -77,7 +83,7 @@
+ #if TARGET_OS_MAC
+ CF_PRIVATE CFStringEncoding *__CFStringEncodingCreateListOfAvailablePlatformConverters(CFAllocatorRef allocator, CFIndex *numberOfConverters) {
+ 
 -    return NULL;
 +    return __CFPearEightBitEncodings(allocator, numberOfConverters);
-@@ -124 +129 @@
+ }
+ #elif TARGET_OS_WIN32
+         
+@@ -117,7 +123,7 @@
+     return encodings;
+ }
+ #else
 -CF_PRIVATE CFStringEncoding *__CFStringEncodingCreateListOfAvailablePlatformConverters(CFAllocatorRef allocator, CFIndex *numberOfConverters) { return NULL; }
 +CF_PRIVATE CFStringEncoding *__CFStringEncodingCreateListOfAvailablePlatformConverters(CFAllocatorRef allocator, CFIndex *numberOfConverters) { return __CFPearEightBitEncodings(allocator, numberOfConverters); }
+ #endif
+ 
+ CF_PRIVATE CFIndex __CFStringEncodingPlatformUnicodeToBytes(uint32_t encoding, uint32_t flags, const UniChar *characters, CFIndex numChars, CFIndex *usedCharLen, uint8_t *bytes, CFIndex maxByteLen, CFIndex *usedByteLen) {
