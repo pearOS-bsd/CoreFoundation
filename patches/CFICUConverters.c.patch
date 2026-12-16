@@ -1,23 +1,40 @@
-# pearOS changes to CFICUConverters.c of CoreFoundation (swift-corelibs-foundation swift-6.0-RELEASE): ICU 78 no longer needs the back-up after U_BUFFER_OVERFLOW_ERROR.
+# pearOS changes to CFICUConverters.c of CoreFoundation (swift-corelibs-foundation swift-6.0-RELEASE): after U_BUFFER_OVERFLOW_ERROR ICU 78 has already moved the source pointer
+# past only the characters it took, so the first try is the text up to the pointer; the old back-up follows.
 # The patched file is a derived work: Apache License v2.0 with Runtime Library Exception.
 --- CFICUConverters.c
 +++ CFICUConverters.c
-@@ -229,6 +229,9 @@
- #endif
- #endif
- #define HAS_ICU_BUG_6024743 (1)
-+// ICU 78 (Apple's libicucore of macOS 26): after U_BUFFER_OVERFLOW_ERROR the source pointer is where the conversion stopped; the old back-up below then dropped a character.
-+// After an illegal character the pointer is still behind it (measured, tests/parity/encodings.c), so HAS_ICU_BUG_6024743 stays for that.
-+#define HAS_ICU_OVERFLOW_BACKUP (0)
- #define HAS_ICU_BUG_6025527 (1)
+@@ -269,7 +269,19 @@
+             const uint8_t *nonBase;
+             UTF32Char character;
  
- CF_PRIVATE CFIndex __CFStringEncodingICUToBytes(const char *icuName, uint32_t flags, const UniChar *characters, CFIndex numChars, CFIndex *usedCharLen, uint8_t *bytes, CFIndex maxByteLen, CFIndex *usedByteLen) {
-@@ -262,7 +265,7 @@
-     } else {
-         ucnv_fromUnicode(converter, &destination, destinationLimit, (const UChar **)&source, (const UChar *)sourceLimit, NULL, flush, &errorCode);
+-            do {
++            // ICU 78 moves the source pointer past a character only when it took it (a double byte character whose first byte fitted counts as taken, a substitute byte that did not fit does not):
++            // the first try is the text up to the pointer as it is; the loop below then backs up character by character.
++            if (source > characters) {
++                const UTF16Char *taken = source;
++
++                source = characters;
++                destination = (char *)bytes;
++                errorCode = U_ZERO_ERROR;
++                ucnv_resetFromUnicode(converter);
++                ucnv_fromUnicode(converter, &destination, destinationLimit, (const UChar **)&source, (const UChar *)taken, NULL, flush, &errorCode);
++            }
++
++            while (U_BUFFER_OVERFLOW_ERROR == errorCode) {
+                 // Since the output buffer is filled, we can assume no invalid chars (including stray surrogates)
+                 do {
+                     sourceLimit = (source - 1);
+@@ -292,8 +304,12 @@
+                     ucnv_resetFromUnicode(converter);
  
--#if HAS_ICU_BUG_6024743
-+#if HAS_ICU_OVERFLOW_BACKUP
- /* Another critical ICU design issue. Similar to conversion error, source pointer returned from U_BUFFER_OVERFLOW_ERROR is already beyond the last valid character position. It renders the returned value from source entirely unusable. We have to manually back up until succeeding <rdar://problem/7183045> Intrestingly, this issue doesn't apply to ucnv_toUnicode. The asynmmetric nature makes this more dangerous */
-         if (U_BUFFER_OVERFLOW_ERROR == errorCode) {
-             const uint8_t *bitmap = CFUniCharGetBitmapPtrForPlane(kCFUniCharNonBaseCharacterSet, 0);
+                     ucnv_fromUnicode(converter, &destination, destinationLimit, (const UChar **)&source, (const UChar *)sourceLimit, NULL, flush, &errorCode);
++                } else {
++                    source = characters;    // not even the first character fits
++                    destination = (char *)bytes;
++                    break;
+                 }
+-            } while (U_BUFFER_OVERFLOW_ERROR == errorCode);
++            }
+ 
+             errorCode = U_BUFFER_OVERFLOW_ERROR;
+         }
