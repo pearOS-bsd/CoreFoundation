@@ -1,0 +1,44 @@
+# Short probes of single behaviours, Apple's CoreFoundation and ours (the artifact of a parity/build run, input run_id), on an Intel Mac.
+name: probe
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: run of the parity workflow whose CoreFoundation-x86_64 artifact is used
+        required: true
+  push:
+    paths: ['tests/probe/**', '.github/workflows/probe.yml']
+jobs:
+  probe:
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: CoreFoundation-x86_64
+          path: built
+          run-id: ${{ github.event.inputs.run_id || '49831165321' }}
+          github-token: ${{ github.token }}
+      - name: Probe
+        run: |
+          sw_vers
+          cc -arch x86_64 -mmacosx-version-min=12.0 -w -fblocks -o probe tests/probe/probe.c -framework CoreFoundation -licucore
+          ./probe > apple.out 2> apple.err || echo "apple status $?"
+          mkdir -p fw/CoreFoundation.framework/Versions/A
+          cp built/CoreFoundation fw/CoreFoundation.framework/Versions/A/
+          ln -s A fw/CoreFoundation.framework/Versions/Current
+          ln -s Versions/Current/CoreFoundation fw/CoreFoundation.framework/CoreFoundation
+          codesign -f -s - fw/CoreFoundation.framework/Versions/A/CoreFoundation
+          DYLD_FRAMEWORK_PATH="$PWD/fw" ./probe > ours.out 2> ours.err || echo "ours status $?"
+          cat apple.err ours.err
+          echo "=== diff apple ours"; diff apple.out ours.out || true
+          echo "=== apple"; cat apple.out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: probe
+          path: |
+            apple.out
+            ours.out
+            apple.err
+            ours.err
