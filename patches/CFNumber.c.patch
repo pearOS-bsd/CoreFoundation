@@ -47,7 +47,7 @@
 +        CFNumberType ntype = __CFNumberGetType(number);
 +        CFNumberType ctype = __CFNumberTypeTable[type].canonicalType;
 +        if (kCFNumberSInt8Type <= ctype && ctype <= kCFNumberFloat64Type && CFGetAllocator(number) == kCFAllocatorSystemDefault) {
-+            const void *data = &(number->_pad);
++            const void *data = &(number->_bits._64.bits);
 +            int64_t lv = 0;
 +            Boolean tagged = false;
 +            if (!__CFNumberTypeTable[ntype].floatBit) {
