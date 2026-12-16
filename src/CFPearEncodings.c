@@ -72,3 +72,66 @@ CF_PRIVATE CFIndex __CFPearICUToBytes(CFStringEncoding encoding, const char *icu
     }
     return __CFStringEncodingICUToBytes(icuName, flags, characters, numChars, usedCharLen, bytes, maxByteLen, usedByteLen);
 }
+
+// 8-bit encodings that are served from tables (src/CFPearEightBitTables.c, made by tools/gen-eightbit-tables.py) instead of ICU: neither a Mac's ICU nor ours opens them.
+#include "CFPearEightBit.h"
+#include "CFStringEncodingConverterExt.h"
+
+#define PEAR_EIGHT_BIT(N, I) \
+    static bool __CFPearTo##N(uint32_t flags, UniChar c, uint8_t *b) { return CFStringEncodingUnicodeTo8BitEncoding(__CFPearEightBitTables[I].fromUnicode, __CFPearEightBitTables[I].count, c, b) ? true : false; } \
+    static bool __CFPearFrom##N(uint32_t flags, uint8_t b, UniChar *c) { uint16_t u = __CFPearEightBitTables[I].toUnicode[b]; if (0xFFFF == u) return false; *c = u; return true; } \
+    static const CFStringEncodingConverter __CFPearConverter##N = { (void *)__CFPearTo##N, (void *)__CFPearFrom##N, 1, 1, kCFStringEncodingConverterCheapEightBit, NULL, NULL, NULL, NULL, NULL, NULL };
+
+PEAR_EIGHT_BIT(MacArabic, 0)
+PEAR_EIGHT_BIT(MacHebrew, 1)
+PEAR_EIGHT_BIT(MacDevanagari, 2)
+PEAR_EIGHT_BIT(MacGurmukhi, 3)
+PEAR_EIGHT_BIT(MacGujarati, 4)
+PEAR_EIGHT_BIT(MacThai, 5)
+PEAR_EIGHT_BIT(MacSymbol, 6)
+PEAR_EIGHT_BIT(MacDingbats, 7)
+PEAR_EIGHT_BIT(MacCroatian, 8)
+PEAR_EIGHT_BIT(MacIcelandic, 9)
+PEAR_EIGHT_BIT(MacRomanian, 10)
+PEAR_EIGHT_BIT(MacCeltic, 11)
+PEAR_EIGHT_BIT(MacGaelic, 12)
+PEAR_EIGHT_BIT(MacFarsi, 13)
+PEAR_EIGHT_BIT(MacUkrainian, 14)
+PEAR_EIGHT_BIT(MacInuit, 15)
+PEAR_EIGHT_BIT(ISO885911, 16)
+PEAR_EIGHT_BIT(ISO885914, 17)
+PEAR_EIGHT_BIT(ISO885916, 18)
+
+CF_PRIVATE const CFStringEncodingConverter *__CFPearEightBitConverter(uint32_t encoding) {
+    switch (encoding) {
+        case 0x004: return &__CFPearConverterMacArabic;
+        case 0x005: return &__CFPearConverterMacHebrew;
+        case 0x009: return &__CFPearConverterMacDevanagari;
+        case 0x00A: return &__CFPearConverterMacGurmukhi;
+        case 0x00B: return &__CFPearConverterMacGujarati;
+        case 0x015: return &__CFPearConverterMacThai;
+        case 0x021: return &__CFPearConverterMacSymbol;
+        case 0x022: return &__CFPearConverterMacDingbats;
+        case 0x024: return &__CFPearConverterMacCroatian;
+        case 0x025: return &__CFPearConverterMacIcelandic;
+        case 0x026: return &__CFPearConverterMacRomanian;
+        case 0x027: return &__CFPearConverterMacCeltic;
+        case 0x028: return &__CFPearConverterMacGaelic;
+        case 0x08C: return &__CFPearConverterMacFarsi;
+        case 0x098: return &__CFPearConverterMacUkrainian;
+        case 0x0EC: return &__CFPearConverterMacInuit;
+        case 0x20B: return &__CFPearConverterISO885911;
+        case 0x20E: return &__CFPearConverterISO885914;
+        case 0x210: return &__CFPearConverterISO885916;
+    }
+    return NULL;
+}
+
+// the encodings of the tables, for CFStringGetListOfAvailableEncodings
+CF_PRIVATE CFStringEncoding *__CFPearEightBitEncodings(CFAllocatorRef allocator, CFIndex *number) {
+    static const CFStringEncoding list[] = { 0x004, 0x005, 0x009, 0x00A, 0x00B, 0x015, 0x021, 0x022, 0x024, 0x025, 0x026, 0x027, 0x028, 0x08C, 0x098, 0x0EC, 0x20B, 0x20E, 0x210 };
+    CFStringEncoding *copy = (CFStringEncoding *)CFAllocatorAllocate(allocator, sizeof list, 0);
+    memcpy(copy, list, sizeof list);
+    *number = sizeof list / sizeof *list;
+    return copy;
+}

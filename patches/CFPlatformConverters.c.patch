@@ -1,0 +1,17 @@
+# pearOS changes to CFPlatformConverters.c of CoreFoundation (swift-corelibs-foundation swift-6.0-RELEASE): 8-bit encodings served from tables (src/CFPearEncodings.c) before ICU, and listed.
+# The patched file is a derived work: Apache License v2.0 with Runtime Library Exception.
+--- CFPlatformConverters.c
++++ CFPlatformConverters.c
+@@ -65,0 +66,3 @@
++CF_PRIVATE const CFStringEncodingConverter *__CFPearEightBitConverter(uint32_t encoding);
++CF_PRIVATE CFStringEncoding *__CFPearEightBitEncodings(CFAllocatorRef allocator, CFIndex *number);
++
+@@ -66,0 +70,2 @@
++    const CFStringEncodingConverter *eightBit = __CFPearEightBitConverter(encoding);
++    if (NULL != eightBit) return eightBit;
+@@ -84 +89 @@
+-    return NULL;
++    return __CFPearEightBitEncodings(allocator, numberOfConverters);
+@@ -124 +129 @@
+-CF_PRIVATE CFStringEncoding *__CFStringEncodingCreateListOfAvailablePlatformConverters(CFAllocatorRef allocator, CFIndex *numberOfConverters) { return NULL; }
++CF_PRIVATE CFStringEncoding *__CFStringEncodingCreateListOfAvailablePlatformConverters(CFAllocatorRef allocator, CFIndex *numberOfConverters) { return __CFPearEightBitEncodings(allocator, numberOfConverters); }
