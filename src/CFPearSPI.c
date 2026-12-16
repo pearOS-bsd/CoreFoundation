@@ -150,6 +150,24 @@ CF_EXPORT CFIndex _CFPreferencesGetAppIntegerValueWithContainer(CFStringRef key,
     return CFPreferencesGetAppIntegerValue(key, applicationID, keyExistsAndHasValidFormat);
 }
 
+// ---- preferences interfaces that Foundation's NSUserDefaults binds (names and argument lists as on the Mac)
+extern CFStringRef _CFPreferencesGetByHostIdentifierString(void);
+extern Boolean _CFSynchronizeDomainCache(void);
+extern void _CFPreferencesPurgeDomainCache(void);
+static Boolean __CFPearSyncIsSynchronous = true, __CFPearInvalidPlistDeletion = false;
+
+CF_EXPORT CFStringRef _CFXPreferencesGetByHostIdentifierString(void) { return _CFPreferencesGetByHostIdentifierString(); }
+
+// At process exit: write every domain that has changes (here the writes are already synchronous).
+CF_EXPORT void _CFPrefsSynchronizeForProcessTermination(void) { _CFSynchronizeDomainCache(); }
+
+// Forget what is cached for an application: pending changes are written first, the next read comes from the file.
+CF_EXPORT void _CFPreferencesFlushCachesForIdentifier(CFStringRef applicationID, CFStringRef userName) { _CFPreferencesPurgeDomainCache(); }
+
+// Recorded only: our synchronisation is always synchronous, and an invalid property list file is never deleted.
+CF_EXPORT void _CFPrefsSetSynchronizeIsSynchronous(Boolean synchronous) { __CFPearSyncIsSynchronous = synchronous; }
+CF_EXPORT void _CFPrefSetInvalidPropertyListDeletionEnabled(Boolean enabled) { __CFPearInvalidPlistDeletion = enabled; }
+
 // ---- thread sanitizer hooks: variables of ForFoundationOnly.h, empty in a build without the sanitizer (the macros that use them test for NULL)
 void * _Nullable __CFTSANTagMutableArray = NULL;
 void * _Nullable __CFTSANTagMutableDictionary = NULL;
