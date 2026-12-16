@@ -75,9 +75,9 @@ int main(void)
 	/* P6: EUC-JP after Shift JIS in one process, with lossy byte */
 	CFStringRef t = CFStringCreateWithBytes(NULL, (const UInt8 *)"A\xc3\xa9\xd0\x96\xe6\x97\xa5", 8, kCFStringEncodingUTF8, false);
 	CFStringEncoding encs[] = { kCFStringEncodingShiftJIS, kCFStringEncodingEUC_JP, kCFStringEncodingEUC_JP };
-	CFStringRef ts[2] = { t, S("A\xc3\xa9\xd0\x96\xe6\x97\xa5") };
+	CFStringRef tstr[2] = { t, S("A\xc3\xa9\xd0\x96\xe6\x97\xa5") };
 	for (unsigned k = 0; k < 2; k++) for (unsigned i = 0; i < 3; i++) {
-		CFDataRef d = CFStringCreateExternalRepresentation(NULL, ts[k], encs[i], '?');
+		CFDataRef d = CFStringCreateExternalRepresentation(NULL, tstr[k], encs[i], '?');
 		out("eucjp", "src %u enc %lx %s len %ld", k, (unsigned long)encs[i], d ? "data" : "null", d ? (long)CFDataGetLength(d) : -1L);
 	}
 	return 0;
