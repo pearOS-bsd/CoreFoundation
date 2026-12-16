@@ -2,7 +2,7 @@
 # The patched file is a derived work: Apache License v2.0 with Runtime Library Exception.
 --- CFPlatformConverters.c
 +++ CFPlatformConverters.c
-@@ -59,7 +59,13 @@
+@@ -59,7 +59,17 @@
      .isValidCombiningChar = NULL,
  };
  
@@ -13,10 +13,14 @@
 +    const CFStringEncodingConverter *eightBit = __CFPearEightBitConverter(encoding);
 +    if (NULL != eightBit) return eightBit;
 +
++#if TARGET_OS_MAC || TARGET_OS_WIN32 || TARGET_OS_LINUX || TARGET_OS_WASI
++    // an encoding that is listed as a "platform converter" only to appear in the list (src/CFPearEncodings.c: ICU names) is converted by ICU, not by the platform stub
++    if (__CFStringEncodingGetICUName(encoding)) return &__CFICUBootstrap;
++#endif
  
      // we prefer Text Encoding Converter ICU since it's more reliable
      if (__CFIsPlatformConverterAvailable(encoding)) {
-@@ -77,7 +83,7 @@
+@@ -77,7 +87,7 @@
  #if TARGET_OS_MAC
  CF_PRIVATE CFStringEncoding *__CFStringEncodingCreateListOfAvailablePlatformConverters(CFAllocatorRef allocator, CFIndex *numberOfConverters) {
  
