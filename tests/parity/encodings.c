@@ -8,6 +8,8 @@ typedef unsigned short UChar;
 #define U_ZERO_ERROR 0
 extern UConverter *ucnv_open(const char *, UErrorCode *);
 extern void ucnv_close(UConverter *);
+extern int ucnv_countAvailable(void);
+extern const char *ucnv_getAvailableName(int);
 extern signed char ucnv_getMaxCharSize(const UConverter *);
 extern void ucnv_setFromUCallBack(UConverter *, void *, const void *, void **, const void **, UErrorCode *);
 extern void UCNV_FROM_U_CALLBACK_STOP(void);
@@ -47,6 +49,21 @@ int main(void)
 		for (char *p = dst; p < d; p++) snprintf(hex + strlen(hex), 4, "%02x", (unsigned char)*p);
 		out("icu.subst", "%s err %d consumed %ld produced %ld %s", names[i], (int)ec, (long)(src - u), (long)(d - dst), hex);
 		ucnv_close(c);
+	}
+	/* which of the names macOS lists can the system's ICU open (the encodings ours lacks in its list) */
+	const char *want[] = { "x-mac-japanese", "x-mac-trad-chinese", "x-mac-korean", "x-mac-arabic", "x-mac-hebrew", "x-mac-simp-chinese", "x-mac-thai", "x-mac-tibetan", "x-mac-celtic", "x-mac-gaelic",
+		"x-mac-croatian", "x-mac-icelandic", "x-mac-romanian", "x-mac-symbol", "x-mac-dingbats", "x-mac-farsi", "x-mac-ukrainian", "iso-8859-11", "iso-8859-14", "iso-8859-16", "euc-jp", "gb2312", "euc-kr", "big5", "koi8-r", "x-mac-turkish" };
+	for (unsigned i = 0; i < sizeof want / sizeof *want; i++) {
+		UErrorCode ec = U_ZERO_ERROR;
+		UConverter *c = ucnv_open(want[i], &ec);
+		out("icu.want", "%s %s", want[i], c ? "opens" : "no");
+		if (c) ucnv_close(c);
+	}
+	{
+		char all[8192] = "";
+		int n = ucnv_countAvailable();
+		for (int i = 0; i < n && strlen(all) < 8000; i++) snprintf(all + strlen(all), 100, "%s,", ucnv_getAvailableName(i));
+		out("icu.avail", "%d %s", n, all);
 	}
 	const CFStringEncoding *list = CFStringGetListOfAvailableEncodings();
 	CFStringRef text[] = { S("A\xc3\xa9\xd0\x96\xe6\x97\xa5"), S("hello"), S("\xe6\x97\xa5\xe6\x9c\xac\xe8\xaa\x9e\xe3\x81\x82\xe3\x82\xa2"), S("\xc4\x85\xc5\xbc\xc3\xb3 \xd0\xb4\xd0\xb0"), S("\xf0\x9f\x98\x80x") };
