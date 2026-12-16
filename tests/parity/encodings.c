@@ -1,7 +1,19 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
 /* String encodings: every available encoding, sizes, conversion of text with unmappable characters, partial conversion, decoding */
 #include "t.h"
-#include <unicode/ucnv.h>
+/* the SDK carries no ICU headers: the few declarations used, as in unicode/ucnv.h */
+typedef struct UConverter UConverter;
+typedef int UErrorCode;
+typedef unsigned short UChar;
+#define U_ZERO_ERROR 0
+extern UConverter *ucnv_open(const char *, UErrorCode *);
+extern void ucnv_close(UConverter *);
+extern signed char ucnv_getMaxCharSize(const UConverter *);
+extern void ucnv_setFromUCallBack(UConverter *, void *, const void *, void **, const void **, UErrorCode *);
+extern void UCNV_FROM_U_CALLBACK_STOP(void);
+extern void ucnv_setSubstChars(UConverter *, const char *, signed char, UErrorCode *);
+extern void ucnv_fromUnicode(UConverter *, char **, const char *, const UChar **, const UChar *, int *, signed char, UErrorCode *);
+extern void ucnv_getInvalidUChars(const UConverter *, UChar *, signed char *, UErrorCode *);
 int main(void)
 {
 	start();
@@ -37,14 +49,14 @@ int main(void)
 		UConverter *c = ucnv_open(names[i], &ec);
 		out("icu.open", "%s %d max %d", names[i], (int)ec, c ? (int)ucnv_getMaxCharSize(c) : -1);
 		if (!c) continue;
-		ucnv_setFromUCallBack(c, UCNV_FROM_U_CALLBACK_STOP, NULL, NULL, NULL, &ec);
+		ucnv_setFromUCallBack(c, (void *)UCNV_FROM_U_CALLBACK_STOP, NULL, NULL, NULL, &ec);
 		char dst[64];
 		char *d = dst;
 		const UChar *src = u;
 		ec = U_ZERO_ERROR;
 		ucnv_fromUnicode(c, &d, dst + 64, &src, u + 4, NULL, true, &ec);
 		UChar bad[8];
-		int8_t bl = 8;
+		signed char bl = 8;
 		UErrorCode e2 = U_ZERO_ERROR;
 		ucnv_getInvalidUChars(c, bad, &bl, &e2);
 		out("icu.stop", "%s err %d consumed %ld produced %ld invalid %d first %x", names[i], (int)ec, (long)(src - u), (long)(d - dst), (int)bl, bl > 0 ? bad[0] : 0);
