@@ -168,11 +168,34 @@ CF_PRIVATE const CFStringEncodingConverter *__CFPearEightBitConverter(uint32_t e
     return NULL;
 }
 
-// the encodings of the tables, for CFStringGetListOfAvailableEncodings
+// Encodings that ICU serves under a name CF's database does not give (the open sources find Shift JIS, Big 5, GBK ... only through Windows code pages that this
+// ICU does not alias).  The ICU names are those that opened on the macOS 15 runner's ICU and here; the numbers are the ones macOS lists and ours lacked.
+static const struct { CFStringEncoding encoding; const char *icuName; } __CFPearICUNames[] = {
+    { 0xA01, "Shift_JIS" }, { 0xA02, "koi8-r" }, { 0xA03, "big5" }, { 0x631, "GBK" }, { 0x920, "euc-jp" }, { 0x931, "euc-tw" }, { 0xA05, "HZ" },
+    { 0x840, "ISO_2022,locale=ko,version=0" }, { 0xC02, "ibm-37" },
+};
+
+CF_PRIVATE const char *__CFPearICUNameFallback(CFStringEncoding encoding) {
+    for (size_t i = 0; i < sizeof __CFPearICUNames / sizeof *__CFPearICUNames; i++) {
+        if (__CFPearICUNames[i].encoding != (encoding & 0xFFF)) continue;
+        UErrorCode ec = U_ZERO_ERROR;
+        UConverter *c = ucnv_open(__CFPearICUNames[i].icuName, &ec);
+        if (U_FAILURE(ec) || !c) return NULL;
+        ucnv_close(c);
+        return __CFPearICUNames[i].icuName;
+    }
+    return NULL;
+}
+
+// the encodings of the tables and of the ICU names above, for CFStringGetListOfAvailableEncodings
 CF_PRIVATE CFStringEncoding *__CFPearEightBitEncodings(CFAllocatorRef allocator, CFIndex *number) {
     static const CFStringEncoding list[] = { 0x004, 0x005, 0x009, 0x00A, 0x00B, 0x015, 0x021, 0x022, 0x024, 0x025, 0x026, 0x027, 0x028, 0x08C, 0x098, 0x0EC, 0x20B, 0x20E, 0x210 };
-    CFStringEncoding *copy = (CFStringEncoding *)CFAllocatorAllocate(allocator, sizeof list, 0);
+    CFIndex n = sizeof list / sizeof *list, total = n + (CFIndex)(sizeof __CFPearICUNames / sizeof *__CFPearICUNames);
+    CFStringEncoding *copy = (CFStringEncoding *)CFAllocatorAllocate(allocator, sizeof(CFStringEncoding) * total, 0);
     memcpy(copy, list, sizeof list);
-    *number = sizeof list / sizeof *list;
+    for (size_t i = 0; i < sizeof __CFPearICUNames / sizeof *__CFPearICUNames; i++) {
+        if (NULL != __CFPearICUNameFallback(__CFPearICUNames[i].encoding)) copy[n++] = __CFPearICUNames[i].encoding;
+    }
+    *number = n;
     return copy;
 }

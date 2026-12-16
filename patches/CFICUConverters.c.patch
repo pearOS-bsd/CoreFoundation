@@ -3,7 +3,17 @@
 # The patched file is a derived work: Apache License v2.0 with Runtime Library Exception.
 --- CFICUConverters.c
 +++ CFICUConverters.c
-@@ -269,7 +269,19 @@
+@@ -71,6 +71,9 @@
+ 
+     if (__CFStringEncodingGetCanonicalName(encoding, buffer, STACK_BUFFER_SIZE)) result = ucnv_getAlias(buffer, 0, &errorCode);
+ 
++    // CF's names of Shift JIS, Big 5, GBK, EUC-JP ... are not always the ones this ICU lists: src/CFPearEncodings.c knows the ICU names
++    if (NULL == result) { extern CF_PRIVATE const char *__CFPearICUNameFallback(CFStringEncoding encoding); result = __CFPearICUNameFallback(encoding); }
++
+     return result;
+ #undef STACK_BUFFER_SIZE
+ }
+@@ -269,7 +272,19 @@
              const uint8_t *nonBase;
              UTF32Char character;
  
