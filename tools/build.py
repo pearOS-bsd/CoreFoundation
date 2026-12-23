@@ -127,6 +127,25 @@ def main():
     with concurrent.futures.ThreadPoolExecutor(os.cpu_count()) as pool:
         results = list(pool.map(compile_one, enumerate(sources)))
     objects = [o for _, o, _ in results if o]
+    # names of Apple's CoreFoundation that nothing here defines yet: one stub each (returns 0, PEAR_CF_TRACE=1 prints the first call), listed in OUT/stubs.txt
+    stub_list = os.path.join(REPO, "stubs", "functions.txt")
+    if "--apple-branches" in sys.argv and "--no-stubs" not in sys.argv and os.path.exists(stub_list):
+        defined = set()
+        for o in objects:
+            defined |= exports(o)
+        names = [n for n in open(stub_list).read().split() if n not in defined]
+        stub_c = os.path.join(work, "stubs.c")
+        with open(stub_c, "w") as f:
+            f.write("extern void __CFPearStubHit(const char *);\n")
+            for i, n in enumerate(names):
+                f.write(f'long __pear_stub_{i}(void) __asm__("{n}"); long __pear_stub_{i}(void) {{ static char hit; if (!hit) {{ hit = 1; __CFPearStubHit("{n[1:]}"); }} return 0; }}\n')
+        stub_o = os.path.join(work, "stubs.o")
+        r = subprocess.run([CC, "--target=x86_64-apple-macos" + c.get("minos", "11.0"), "-O1", "-w", "-ffreestanding", "-c", stub_c, "-o", stub_o], capture_output=True, text=True)
+        if r.returncode:
+            sys.exit("stubs: " + r.stderr[-500:])
+        objects.append(stub_o)
+        open(os.path.join(out, "stubs.txt"), "w").write("\n".join(names) + "\n")
+        print(f"stubs: {len(names)} names answer 0 (listed in stubs.txt)")
     failed = [(s, e) for s, o, e in results if not o]
     for s, e in failed:
         first = next((l for l in e.splitlines() if "error" in l), e[:200])
