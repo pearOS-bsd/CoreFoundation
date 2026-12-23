@@ -1,0 +1,14 @@
+# pearOS changes to CFStringEncodings.c of CoreFoundation (swift-corelibs-foundation swift-6.0-RELEASE): functions Apple's Foundation binds are exported.
+# The patched file is a derived work: Apache License v2.0 with Runtime Library Exception.
+--- CFStringEncodings.c
++++ CFStringEncodings.c
+@@ -246,7 +246,8 @@
+     }
+ }
+ 
+-CF_PRIVATE void __CFStrConvertBytesToUnicode(const uint8_t *bytes, UniChar *buffer, CFIndex numChars) {
++// pearOS: exported, Foundation binds it
++__attribute__((visibility("default"))) void __CFStrConvertBytesToUnicode(const uint8_t *bytes, UniChar *buffer, CFIndex numChars) {
+     CFIndex idx;
+     for (idx = 0; idx < numChars; idx++) buffer[idx] = __CFCharToUniCharTable[bytes[idx]];
+ }

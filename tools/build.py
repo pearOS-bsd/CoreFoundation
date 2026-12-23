@@ -124,7 +124,8 @@ def main():
             # the format calls whose arguments Apple changed: the 6.0 functions get other names, src/CFPearFormat.c has Apple's
             if s != "src/CFPearFormat.c":
                 flags += ["-D_CFStringCreateWithFormatAndArgumentsReturningMetadata=__CFPear6_CreateMetadata",
-                          "-D_CFStringCreateWithFormatAndArgumentsAux2=__CFPear6_CreateAux2", "-D_CFStringAppendFormatAndArgumentsAux2=__CFPear6_AppendAux2"]
+                          "-D_CFStringCreateWithFormatAndArgumentsAux2=__CFPear6_CreateAux2", "-D_CFStringAppendFormatAndArgumentsAux2=__CFPear6_AppendAux2",
+                          "-D__CFAllocatorRespectsHintZeroWhenAllocating=__CFPear6_RespectsHintZero"]
             flags += ["-DCF_APPLE_PATHS", "-I", os.path.join(REPO, "compat", "apple"), "-include", os.path.join(REPO, "compat", "apple", "prelude.h")]
             # compat/framework stands in for headers of the Linux build (sys/cdefs.h, pthread.h ...): they would hide the Darwin ones of --sdk
             linux = os.path.join(REPO, "compat", "framework")

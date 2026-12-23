@@ -2107,7 +2107,15 @@ __asm__(".section __DATA,__const\n"
 
 @end
 
-@interface NSURL : NSObject
+@interface NSURL : NSObject {
+    // Apple's instance variables, whose offset symbols Foundation binds (8, 16, 24, 32 in its CoreFoundation).  A CFURL of this library has
+    // its own layout and does not use them; they are there for Foundation's code on its own NSURL subclasses.
+    @public
+    id _urlString;
+    id _baseURL;
+    void *_clients;
+    void *_reserved;
+}
 - (id)retain;
 - (void)release;
 - (unsigned long)retainCount;

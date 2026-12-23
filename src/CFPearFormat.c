@@ -38,3 +38,9 @@ EXPORT void PearAppendAux2(CFMutableStringRef output, CopyDescription descriptio
         CFRelease(s);
     }
 }
+
+// Foundation binds this one too; the 6.0 base has it hidden (decompiled: true for the two malloc allocators)
+EXPORT Boolean PearRespectsHint(CFAllocatorRef allocator) __asm__("___CFAllocatorRespectsHintZeroWhenAllocating");
+EXPORT Boolean PearRespectsHint(CFAllocatorRef allocator) {
+    return allocator == kCFAllocatorSystemDefault || allocator == kCFAllocatorMallocZone;
+}
