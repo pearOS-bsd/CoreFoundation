@@ -83,6 +83,16 @@ jobs:
           ./collections > collections-apple.txt
           DYLD_FRAMEWORK_PATH="$PWD/fw" ./collections > collections-ours.txt || echo "status $?"
           diff collections-apple.txt collections-ours.txt
+      # preferences through the Mac's cfprefsd: writes, key-value observation across processes (the writer is the system's defaults)
+      - name: Preferences
+        if: always() && matrix.variant == 'foundation'
+        run: |
+          cc -w -o kvo tests/notify/kvo.m -lobjc -framework Foundation
+          run() { rm -f kvo-$1.txt; (DYLD_FRAMEWORK_PATH="$2" ./kvo > kvo-$1.txt 2>&1; echo status $? >> kvo-$1.txt) & p=$!
+            for i in $(seq 1 100); do grep -q waiting kvo-$1.txt 2>/dev/null && break; sleep 0.2; done; sleep 1
+            defaults write org.pearos.kvo name theirs; wait $p; }
+          run apple ""; run ours "$PWD/fw"
+          diff kvo-apple.txt kvo-ours.txt
       - name: Crash reports
         if: always()
         run: |
@@ -99,3 +109,5 @@ jobs:
             notify-ours.txt
             collections-apple.txt
             collections-ours.txt
+            kvo-apple.txt
+            kvo-ours.txt

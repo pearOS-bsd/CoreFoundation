@@ -1,9 +1,19 @@
 # pearOS changes to CFString.c of CoreFoundation (swift-corelibs-foundation swift-6.0-RELEASE): the largest size of a multi-byte encoding as macOS answers it.
 # The patched file is a derived work: Apache License v2.0 with Runtime Library Exception.
 # Replace and append take the characters of a foreign (Objective-C) string through its methods.
+# So do CFStringGetCString and CFStringGetBytes.
 --- CFString.c
 +++ CFString.c
-@@ -476,6 +476,8 @@
+@@ -60,6 +60,8 @@
+ 
+ #define USE_STRING_ROM 0
+ 
++CFStringRef __CFPearNativeString(CFStringRef str);	// below, for foreign strings
++
+ 
+ #ifndef INSTRUMENT_SHARED_STRINGS
+ #define INSTRUMENT_SHARED_STRINGS 0
+@@ -476,6 +478,8 @@
  /* ??? Is returning length when no other answer is available the right thing?
     !!! All of the (length > (LONG_MAX / N)) type checks are to avoid wrap-around and eventual malloc overflow in the client
  */
@@ -12,7 +22,7 @@
  CFIndex CFStringGetMaximumSizeForEncoding(CFIndex length, CFStringEncoding encoding) {
      if (encoding == kCFStringEncodingUTF8) {
              return (length > (LONG_MAX / 3)) ? kCFNotFound : (length * 3);
-@@ -499,7 +501,7 @@
+@@ -499,7 +503,7 @@
              return length / sizeof(uint8_t);
  
          default:
@@ -21,7 +31,15 @@
      }
  }
  
-@@ -1996,6 +1998,15 @@
+@@ -1794,6 +1798,7 @@
+ CFStringRef CFStringCreateCopy(CFAllocatorRef alloc, CFStringRef str) {
+     CF_SWIFT_FUNCDISPATCHV(_kCFRuntimeIDCFString, CFStringRef, (CFSwiftRef)str, NSString.copy);
+ //  CF_OBJC_FUNCDISPATCHV(_kCFRuntimeIDCFString, CFStringRef, (NSString *)str, copy);
++    if (CF_IS_OBJC(_kCFRuntimeIDCFString, str)) return __CFPearNativeString(str);
+ 
+     return _CFNonObjCStringCreateCopy(alloc, str);
+ }
+@@ -1996,6 +2001,15 @@
  CF_INLINE void __CFStringReplace(CFMutableStringRef str, CFRange range, CFStringRef replacement) {
      CFStringRef copy = NULL;
      if (replacement == str) copy = replacement = (CFStringRef)CFStringCreateCopy(kCFAllocatorSystemDefault, replacement);   // Very special and hopefully rare case
@@ -37,3 +55,48 @@
      CFIndex replacementLength = CFStringGetLength(replacement);
  
      __CFStringChangeSize(str, range, replacementLength, (replacementLength > 0) && CFStrIsUnicode(replacement));
+@@ -2181,6 +2195,12 @@
+         return __CFSwiftBridge.NSString.__getBytes(str, encoding, range, buffer, maxBufLen, usedBufLen);
+     }
+ #endif
++    if (CF_IS_OBJC(_kCFRuntimeIDCFString, str)) {
++        CFStringRef copy = __CFPearNativeString(str);
++        CFIndex converted = CFStringGetBytes(copy, range, encoding, lossByte, isExternalRepresentation, buffer, maxBufLen, usedBufLen);
++        CFRelease(copy);
++        return converted;
++    }
+     __CFAssertIsNotNegative(maxBufLen);
+     
+     {
+@@ -2304,6 +2324,17 @@
+     return true;
+ }
+                                    
++// pearOS: the characters of a string of another class (a Swift string bridged to NSString ...) as a string of ours (+1): the functions
++// that look into the contents of a CF string work on that
++CFStringRef __CFPearNativeString(CFStringRef str) {
++    CFIndex n = CFStringGetLength(str);
++    UniChar *characters = (UniChar *)malloc((n ? n : 1) * sizeof(UniChar));
++    CFStringGetCharacters(str, CFRangeMake(0, n), characters);
++    CFStringRef copy = CFStringCreateWithCharacters(kCFAllocatorSystemDefault, characters, n);
++    free(characters);
++    return copy;
++}
++
+ Boolean CFStringGetCString(CFStringRef str, char *buffer, CFIndex bufferSize, CFStringEncoding encoding) {
+     const uint8_t *contents;
+     CFIndex len;
+@@ -2311,7 +2342,12 @@
+     __CFAssertIsNotNegative(bufferSize);
+     if (bufferSize < 1) return false;
+     CF_SWIFT_FUNCDISPATCHV(_kCFRuntimeIDCFString, Boolean, (CFSwiftRef)str, NSString._getCString, buffer, bufferSize - 1, encoding);
+-    CF_OBJC_FUNCDISPATCHV(_kCFRuntimeIDCFString, Boolean, (NSString *)str, _getCString:buffer maxLength:(NSUInteger)bufferSize - 1 encoding:encoding);
++    if (CF_IS_OBJC(_kCFRuntimeIDCFString, str)) {
++        CFStringRef copy = __CFPearNativeString(str);
++        Boolean ok = CFStringGetCString(copy, buffer, bufferSize, encoding);
++        CFRelease(copy);
++        return ok;
++    }
+ 
+     __CFAssertIsString(str);
+ 

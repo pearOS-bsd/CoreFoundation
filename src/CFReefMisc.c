@@ -36,9 +36,11 @@ void NSSetUncaughtExceptionHandler(NSUncaughtExceptionHandler *handler) {
     uncaughtHandler = handler;
 }
 
+#ifndef CF_APPLE_PATHS	// CFPearPreferences.c
 Boolean CFPreferencesAppValueIsForced(CFStringRef key, CFStringRef applicationID) {
     return false;
 }
+#endif
 
 void _CFSetWeaklyReferenced(CFTypeRef cf) {
     CFRuntimeBase *base = (CFRuntimeBase *)cf;

@@ -145,39 +145,13 @@ CF_EXPORT CFURLRef _CFURLCreateCopyAppendingPathComponent(CFURLRef url, CFString
 
 // ---- preferences of an application in a container (a sandbox's): without a container the plain calls, as on the Mac for a program that has none.
 // A container URL is not honoured yet (preferences of sandboxed programs would be read from the user's folder).
-CF_EXPORT CFPropertyListRef _CFPreferencesCopyAppValueWithContainer(CFStringRef key, CFStringRef applicationID, CFURLRef container) {
-    return CFPreferencesCopyAppValue(key, applicationID);
-}
 
-CF_EXPORT void _CFPreferencesSetAppValueWithContainer(CFStringRef key, CFPropertyListRef value, CFStringRef applicationID, CFURLRef container) {
-    CFPreferencesSetAppValue(key, value, applicationID);
-}
 
-CF_EXPORT Boolean _CFPreferencesAppSynchronizeWithContainer(CFStringRef applicationID, CFURLRef container) {
-    return CFPreferencesAppSynchronize(applicationID);
-}
 
-CF_EXPORT Boolean _CFPreferencesGetAppBooleanValueWithContainer(CFStringRef key, CFStringRef applicationID, CFURLRef container, Boolean *keyExistsAndHasValidFormat) {
-    return CFPreferencesGetAppBooleanValue(key, applicationID, keyExistsAndHasValidFormat);
-}
 
-CF_EXPORT CFIndex _CFPreferencesGetAppIntegerValueWithContainer(CFStringRef key, CFStringRef applicationID, CFURLRef container, Boolean *keyExistsAndHasValidFormat) {
-    return CFPreferencesGetAppIntegerValue(key, applicationID, keyExistsAndHasValidFormat);
-}
 
-// ---- preferences interfaces that Foundation's NSUserDefaults binds (names and argument lists as on the Mac)
-extern CFStringRef _CFPreferencesGetByHostIdentifierString(void);
-extern Boolean _CFSynchronizeDomainCache(void);
-extern void _CFPreferencesPurgeDomainCache(void);
+// ---- preferences (CFPearPreferences.c is the client of cfprefsd)
 static Boolean __CFPearSyncIsSynchronous = true, __CFPearInvalidPlistDeletion = false;
-
-CF_EXPORT CFStringRef _CFXPreferencesGetByHostIdentifierString(void) { return _CFPreferencesGetByHostIdentifierString(); }
-
-// At process exit: write every domain that has changes (here the writes are already synchronous).
-CF_EXPORT void _CFPrefsSynchronizeForProcessTermination(void) { _CFSynchronizeDomainCache(); }
-
-// Forget what is cached for an application: pending changes are written first, the next read comes from the file.
-CF_EXPORT void _CFPreferencesFlushCachesForIdentifier(CFStringRef applicationID, CFStringRef userName) { _CFPreferencesPurgeDomainCache(); }
 
 // Recorded only: our synchronisation is always synchronous, and an invalid property list file is never deleted.
 CF_EXPORT void _CFPrefsSetSynchronizeIsSynchronous(Boolean synchronous) { __CFPearSyncIsSynchronous = synchronous; }
@@ -192,33 +166,6 @@ void * _Nullable __CFTSANTagMutableData = NULL;
 void (* _Nullable __cf_tsanReadFunction)(void *, void *, void *) = NULL;
 void (* _Nullable __cf_tsanWriteFunction)(void *, void *, void *) = NULL;
 
-// ---- a preference value read as a Boolean: the rules of CFPreferencesGetAppBooleanValue (CFApplicationPreferences.c) on a value in hand
-CF_EXPORT Boolean __CFPreferencesGetBooleanValueWithValue(CFPropertyListRef value, Boolean *keyExistsAndHasValidFormat) {
-    Boolean valid = false, result = false;
-    if (value) {
-        CFTypeID type = CFGetTypeID(value);
-        if (type == CFStringGetTypeID()) {
-            if (CFStringCompare(value, CFSTR("true"), kCFCompareCaseInsensitive) == kCFCompareEqualTo || CFStringCompare(value, CFSTR("YES"), kCFCompareCaseInsensitive) == kCFCompareEqualTo) {
-                valid = true;
-                result = true;
-            } else if (CFStringCompare(value, CFSTR("false"), kCFCompareCaseInsensitive) == kCFCompareEqualTo || CFStringCompare(value, CFSTR("NO"), kCFCompareCaseInsensitive) == kCFCompareEqualTo) {
-                valid = true;
-            }
-        } else if (type == CFNumberGetTypeID()) {
-            if (!CFNumberIsFloatType(value)) {
-                int i;
-                valid = true;
-                CFNumberGetValue(value, kCFNumberIntType, &i);
-                result = i != 0;
-            }
-        } else if (type == CFBooleanGetTypeID()) {
-            valid = true;
-            result = value == kCFBooleanTrue;
-        }
-    }
-    if (keyExistsAndHasValidFormat) *keyExistsAndHasValidFormat = valid;
-    return result;
-}
 
 // ---- NSGetSizeAndAlignment: size and alignment of an Objective-C type encoding, returns the position after the type (layout of the C ABI of x86_64)
 static const char *__CFEncodingSkipQualifiers(const char *t) {
