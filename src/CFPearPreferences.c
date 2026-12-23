@@ -231,9 +231,11 @@ static xpc_t message(struct source *s, int64_t operation) {
     xpc_dictionary_set_int64(m, "CFPreferencesOperation", operation);
     setString(m, "CFPreferencesDomain", s->domain);
     if (!s->anyUser) setString(m, "CFPreferencesUser", s->user);
-    xpc_dictionary_set_bool(m, "CFPreferencesIsByHost", s->byHost);
-    xpc_dictionary_set_bool(m, "CFPreferencesIsManaged", false);
-    xpc_dictionary_set_bool(m, "CFPreferencesCurrentApplicationDomain", CFEqual(s->domain, ownIdentifier()));
+    // for any user Apple sends true (captured: com.apple.loginwindow is "Domain not found" with false)
+    xpc_dictionary_set_bool(m, "CFPreferencesIsByHost", s->byHost || s->anyUser);
+    // as Apple's message (captured): the bundle of the program always, the flags only when they are true
+    setString(m, "CFPreferencesHostBundleIdentifier", ownIdentifier());
+    if (CFEqual(s->domain, ownIdentifier())) xpc_dictionary_set_bool(m, "CFPreferencesCurrentApplicationDomain", true);
     if (s->container) setString(m, "CFPreferencesContainer", s->container);
     return m;
 }
