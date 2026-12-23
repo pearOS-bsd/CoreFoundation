@@ -662,7 +662,7 @@ void _CFXNotificationSetSuspended(CFNotificationCenterRef center, Boolean suspen
 // ---- dependent notifications: lists that other libraries hand over; the first observer of a name starts their sources ----
 
 struct dependent {
-    CFStringRef name;	// an observer of this name starts it
+    const CFStringRef *name;	// an observer of this name starts it (the address of the constant: __dependentNotificationEqual reads through it twice)
     dispatch_once_t *once;
     void (*initialize)(void);
     void (*callback)(CFNotificationCenterRef, void *, CFStringRef, const void *, CFDictionaryRef);
@@ -704,7 +704,7 @@ void _CFNotificationCenterInitializeDependentNotificationIfNecessary(CFStringRef
     pthread_mutex_lock(&dependentLock);
     for (CFIndex i = 0; i < 8 && dependentLists[i] && !found; i++)
         for (const struct dependent *const *d = dependentLists[i]; *d; d++)
-            if (CFEqual((*d)->name, name)) { found = *d; break; }
+            if (CFEqual(*(*d)->name, name)) { found = *d; break; }
     pthread_mutex_unlock(&dependentLock);
     if (found) dispatch_once(found->once, ^{ startDependent(found); });
 }

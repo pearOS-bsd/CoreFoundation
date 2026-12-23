@@ -75,6 +75,14 @@ jobs:
           DYLD_FRAMEWORK_PATH="$PWD/fw" ./notify > notify-ours.txt
           diff notify-apple.txt notify-ours.txt
           cat notify-ours.txt
+      # the collection classes under Foundation: only the build that runs under Apple's Foundation has them without duplicates
+      - name: Collections under Foundation
+        if: always() && matrix.variant == 'foundation'
+        run: |
+          cc -w -o collections tests/notify/collections.m -lobjc
+          ./collections > collections-apple.txt
+          DYLD_FRAMEWORK_PATH="$PWD/fw" ./collections > collections-ours.txt || echo "status $?"
+          diff collections-apple.txt collections-ours.txt
       - name: Crash reports
         if: always()
         run: |
@@ -89,3 +97,5 @@ jobs:
             compare.txt
             notify-apple.txt
             notify-ours.txt
+            collections-apple.txt
+            collections-ours.txt
