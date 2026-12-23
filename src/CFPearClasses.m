@@ -75,6 +75,17 @@ __attribute__((visibility("default"))) @interface NSBlock : NSObject @end
 - (void)invoke { ((void (^)(void))self)(); }
 @end
 
+// The runtime's block classes go under NSBlock, as Apple's ___CFMakeNSBlockClasses does at start (decompiled: class_setSuperclass for
+// classes that exist; -copy and -invoke of a block come from NSBlock then).
+extern Class class_setSuperclass(Class cls, Class superclass);
+__attribute__((constructor)) static void __CFPearMakeBlockClasses(void) {
+    static const char *const names[] = { "__NSStackBlock__", "__NSMallocBlock__", "__NSAutoBlock__", "__NSFinalizingBlock__", "__NSGlobalBlock__", "__NSBlockVariable__" };
+    for (unsigned i = 0; i < sizeof names / sizeof *names; i++) {
+        Class c = objc_lookUpClass(names[i]);
+        if (c && c != [NSBlock class]) class_setSuperclass(c, [NSBlock class]);
+    }
+}
+
 // NSUserDefaults: the part CoreFoundation owns (the rest is Foundation's categories).  Layout and bodies from Apple's CoreFoundation, macOS 26.7.2
 // (rea/Ghidra: -[NSUserDefaults _setContainer:] 0x7ff802ef569c, _setIdentifier: 0x7ff802ef56e6, _identifier, _container, _observingCFPreferences, _kvo,
 // _setKVO:, volatileDomainNames = objc_getProperty(self, _cmd, 0x20, atomic)).  A nil identifier is stored as the 32-character string at 0x7ff84031d878,

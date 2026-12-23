@@ -5,6 +5,7 @@
 // found by loading our CoreFoundation in place of Apple's on macOS (dyld names every symbol of the replaced library that another library binds and
 // the replacement lacks).  Values of the constants and the answers of the functions are those of Apple's CoreFoundation on macOS 15, taken by
 // tests/parity/spi.c (the same program runs with both libraries).  What is not here is listed in docs: NOT done, not stubbed.
+#include <stdlib.h>
 #include "CFInternal.h"
 #include <objc/runtime.h>
 #include <mach/mach_time.h>
@@ -111,6 +112,22 @@ CF_EXPORT double CFGetSystemUptime(void) {
 // ---- allocator: the typed variants carry a malloc type for the allocator's tools, not for its behaviour here
 CF_EXPORT void *CFAllocatorAllocateTyped(CFAllocatorRef allocator, CFIndex size, uint64_t type, CFOptionFlags hint) {
     return CFAllocatorAllocate(allocator, size, hint);
+}
+
+CF_EXPORT void *CFAllocatorReallocateTyped(CFAllocatorRef allocator, void *ptr, CFIndex size, uint64_t first, uint64_t second) {
+    return CFAllocatorReallocate(allocator, ptr, size, 0);	// the two extra words are the malloc type and the hint
+}
+
+// "safely": a failed reallocation stops the process (Apple's ___CFReallocationFailed)
+static void *reallocated(void *result, CFIndex size) {
+    if (!result && size) abort();
+    return result;
+}
+CF_EXPORT void *__CFSafelyReallocateTyped(void *ptr, size_t size, uint64_t type, const void *message) {
+    return reallocated(realloc(ptr, size), size);
+}
+CF_EXPORT void *__CFSafelyReallocateWithAllocatorTyped(CFAllocatorRef allocator, void *ptr, CFIndex size, uint64_t type, CFOptionFlags hint, const void *message) {
+    return reallocated(CFAllocatorReallocate(allocator, ptr, size, hint), size);
 }
 
 // ---- URLs: the accessors Foundation's NSURL uses under their private names answer as the public ones (tests/parity/spi.c)
