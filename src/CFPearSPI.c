@@ -22,8 +22,6 @@ extern void objc_autoreleasePoolPop(void *);
 extern id objc_rootAutorelease(id) __attribute__((weak_import));
 
 // ---- constants (values: Apple's, tests/parity/spi.c)
-const CFStringRef kCFNotificationAnyName = CFSTR("kCFNotificationAnyName");
-const CFStringRef kCFNotificationAnyObject = CFSTR("kCFNotificationAnyObject");
 const CFStringRef kCFNumberFormatterMinGroupingDigits = CFSTR("kCFNumberFormatterMinGroupingDigitsKey");
 const CFStringRef _kCFStringFormatMetadataAddedIsolatesKey = CFSTR("AddedIsolates");
 const CFStringRef _kCFURLFaultLogicalFileIsHiddenKey = CFSTR("_NSURLFaultLogicalFileIsHiddenKey");
