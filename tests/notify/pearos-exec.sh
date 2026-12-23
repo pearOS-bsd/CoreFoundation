@@ -20,6 +20,11 @@ job com.pearos.t.cfprefsd.daemon "$D/cfprefsd/out/cfprefsd" daemon com.apple.cfp
 L=$!
 sleep 3
 sh -c "$2"; r=$?
-pkill -P $L; kill $L
+# everything this launchd started, also daemons that are no longer its children (a cfprefsd left behind writes its pending changes
+# over the files of the next run): the ones whose job label is ours
+sleep 1
+pkill -TERM -P $L; sleep 1
+for p in $(pgrep -f "$D/"); do procstat -e $p 2>/dev/null | grep -q "XPC_SERVICE_NAME=com.pearos.t\." && kill -9 $p; done
+kill $L
 echo "logs in $J"
 exit $r
