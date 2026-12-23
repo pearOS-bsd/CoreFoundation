@@ -1,5 +1,6 @@
 # pearOS changes to CFString.c of CoreFoundation (swift-corelibs-foundation swift-6.0-RELEASE): the largest size of a multi-byte encoding as macOS answers it.
 # The patched file is a derived work: Apache License v2.0 with Runtime Library Exception.
+# Replace and append take the characters of a foreign (Objective-C) string through its methods.
 --- CFString.c
 +++ CFString.c
 @@ -476,6 +476,8 @@
@@ -20,3 +21,19 @@
      }
  }
  
+@@ -1996,6 +1998,15 @@
+ CF_INLINE void __CFStringReplace(CFMutableStringRef str, CFRange range, CFStringRef replacement) {
+     CFStringRef copy = NULL;
+     if (replacement == str) copy = replacement = (CFStringRef)CFStringCreateCopy(kCFAllocatorSystemDefault, replacement);   // Very special and hopefully rare case
++    // pearOS: a string of another class (a Swift string bridged to NSString ...) has no CF contents to look into: take its
++    // characters into a string of ours first
++    if (!copy && CF_IS_OBJC(_kCFRuntimeIDCFString, replacement)) {
++        CFIndex n = CFStringGetLength(replacement);
++        UniChar *characters = (UniChar *)malloc((n ? n : 1) * sizeof(UniChar));
++        CFStringGetCharacters(replacement, CFRangeMake(0, n), characters);
++        copy = replacement = CFStringCreateWithCharacters(kCFAllocatorSystemDefault, characters, n);
++        free(characters);
++    }
+     CFIndex replacementLength = CFStringGetLength(replacement);
+ 
+     __CFStringChangeSize(str, range, replacementLength, (replacementLength > 0) && CFStrIsUnicode(replacement));
