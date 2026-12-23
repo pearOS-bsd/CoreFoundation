@@ -107,6 +107,10 @@ def main():
         flags = shlex.split((c["cflags"] + " " + c.get("cflags." + s, "")).replace("$REPO", REPO))
         if "--apple-branches" in sys.argv:
             flags = [f for f in flags if f not in ("-U__APPLE__", "-D__linux__=1", "-D__unix__=1")]
+            # the format calls whose arguments Apple changed: the 6.0 functions get other names, src/CFPearFormat.c has Apple's
+            if s != "src/CFPearFormat.c":
+                flags += ["-D_CFStringCreateWithFormatAndArgumentsReturningMetadata=__CFPear6_CreateMetadata",
+                          "-D_CFStringCreateWithFormatAndArgumentsAux2=__CFPear6_CreateAux2", "-D_CFStringAppendFormatAndArgumentsAux2=__CFPear6_AppendAux2"]
             flags += ["-DCF_APPLE_PATHS", "-I", os.path.join(REPO, "compat", "apple"), "-include", os.path.join(REPO, "compat", "apple", "prelude.h")]
             # compat/framework stands in for headers of the Linux build (sys/cdefs.h, pthread.h ...): they would hide the Darwin ones of --sdk
             linux = os.path.join(REPO, "compat", "framework")
