@@ -11,6 +11,11 @@
 // __NSFastEnumerationEnumerator.  See docs development/COREFOUNDATION.md.
 #import <objc/NSObject.h>
 #include <stdint.h>
+#include <objc/runtime.h>
+#include "CFBase.h"
+#include "CFString.h"
+#include "CFURL.h"
+#include "CFPreferences.h"
 
 @interface NSData : NSObject @end
 @interface NSDate : NSObject @end
@@ -68,4 +73,51 @@ __attribute__((visibility("default"))) @interface NSBlock : NSObject @end
 - (id)copy { return (id)_Block_copy(self); }
 - (id)copyWithZone:(void *)zone { return (id)_Block_copy(self); }
 - (void)invoke { ((void (^)(void))self)(); }
+@end
+
+// NSUserDefaults: the part CoreFoundation owns (the rest is Foundation's categories).  Layout and bodies from Apple's CoreFoundation, macOS 26.7.2
+// (rea/Ghidra: -[NSUserDefaults _setContainer:] 0x7ff802ef569c, _setIdentifier: 0x7ff802ef56e6, _identifier, _container, _observingCFPreferences, _kvo,
+// _setKVO:, volatileDomainNames = objc_getProperty(self, _cmd, 0x20, atomic)).  A nil identifier is stored as the 32-character string at 0x7ff84031d878,
+// which is kCFPreferencesCurrentApplication.
+extern id objc_getProperty(id, SEL, long, BOOL);
+
+__attribute__((visibility("default")))
+@interface NSUserDefaults : NSObject {
+    @public
+    id _kvo_;
+    CFStringRef _identifier_;
+    CFStringRef _container_;
+    id _volatileDomainNames;
+}
+- (void)_setIdentifier:(CFStringRef)identifier;
+- (CFStringRef)_identifier;
+- (void)_setContainer:(CFURLRef)container;
+- (CFStringRef)_container;
+- (BOOL)_observingCFPreferences;
+- (id)_kvo;
+- (void)_setKVO:(id)kvo;
+- (id)volatileDomainNames;
+@end
+
+@implementation NSUserDefaults
+- (void)_setIdentifier:(CFStringRef)identifier {
+    if (_identifier_) CFRelease(_identifier_);
+    _identifier_ = CFStringCreateCopy(kCFAllocatorSystemDefault, identifier ? identifier : kCFPreferencesCurrentApplication);
+}
+- (CFStringRef)_identifier { return _identifier_; }
+- (void)_setContainer:(CFURLRef)container {
+    if (!container) {
+        if (!_container_) return;
+        CFRelease(_container_);
+        _container_ = NULL;
+        return;
+    }
+    if (_container_) CFRelease(_container_);
+    _container_ = CFURLCopyFileSystemPath(container, kCFURLPOSIXPathStyle);
+}
+- (CFStringRef)_container { return _container_; }
+- (BOOL)_observingCFPreferences { return _kvo_ != nil; }
+- (id)_kvo { return _kvo_; }
+- (void)_setKVO:(id)kvo { _kvo_ = kvo; }
+- (id)volatileDomainNames { return objc_getProperty(self, _cmd, 0x20, YES); }
 @end

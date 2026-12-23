@@ -1964,6 +1964,7 @@ __asm__(".section __DATA,__const\n"
 
 @end
 
+#ifndef CF_APPLE_PATHS	// on the Mac paths src/CFPearClasses.m defines the class of macOS 26's CoreFoundation
 @interface NSUserDefaults : NSObject
 {
     id _suite;
@@ -1975,6 +1976,7 @@ __asm__(".section __DATA,__const\n"
 
 @implementation NSUserDefaults
 @end
+#endif
 
 @interface NSDate : NSObject
 - (double)timeIntervalSinceReferenceDate;
@@ -2794,6 +2796,7 @@ __asm__(".section __DATA,__const\n"
 - (id)copyWithZone:(struct _NSZone *)a0;
 @end
 
+#ifndef PEAR_APPLE_FOUNDATION	// Apple's Foundation defines this class; with it in the process ours must not
 @implementation __NSCFCalendar
 - (id)retain
 {
@@ -2862,6 +2865,7 @@ __asm__(".section __DATA,__const\n"
 }
 
 @end
+#endif
 
 @interface NSRunLoop : NSObject
 {
@@ -3717,6 +3721,7 @@ static void reefLineBounds(id string, long location, long length, long *start, l
 - (void)getParagraphStart:(unsigned long *)a0 end:(unsigned long *)a1 contentsEnd:(unsigned long *)a2 forRange:(NSRange)a3;
 @end
 
+#ifndef PEAR_APPLE_FOUNDATION	// Apple's Foundation defines this class; with it in the process ours must not
 @implementation NSString
 - (unsigned long)length
 {
@@ -3838,6 +3843,7 @@ static void reefLineBounds(id string, long location, long length, long *start, l
 }
 
 @end
+#endif
 
 @interface NSMutableString : NSString
 - (void)replaceCharactersInRange:(NSRange)a0 withString:(id)a1;
@@ -3857,6 +3863,7 @@ static void reefLineBounds(id string, long location, long length, long *start, l
 - (void)_cfTrimWS;
 @end
 
+#ifndef PEAR_APPLE_FOUNDATION	// Apple's Foundation defines this class; with it in the process ours must not
 @implementation NSMutableString
 - (void)replaceCharactersInRange:(NSRange)a0 withString:(id)a1
 {
@@ -3964,6 +3971,7 @@ static void reefLineBounds(id string, long location, long length, long *start, l
 }
 
 @end
+#endif
 
 @interface __NSCFString : NSMutableString
 - (id)retain;
@@ -4775,6 +4783,7 @@ static void reefLineBounds(id string, long location, long length, long *start, l
 - (void)getValue:(void *)a0;
 @end
 
+#ifndef PEAR_APPLE_FOUNDATION	// Apple's Foundation defines this class; with it in the process ours must not
 @implementation NSValue
 - (char *)objCType
 {
@@ -4788,6 +4797,7 @@ static void reefLineBounds(id string, long location, long length, long *start, l
 }
 
 @end
+#endif
 
 
 // The value of an NSNumber by its Objective-C type: the kind is 0 for a signed integer, 1 for an unsigned one and 2 for a floating point number.
@@ -4842,6 +4852,7 @@ static ReefNumberValue reefNumberValue(id number) {
 - (unsigned long)_cfTypeID;
 @end
 
+#ifndef PEAR_APPLE_FOUNDATION	// Apple's Foundation defines this class; with it in the process ours must not
 @implementation NSNumber
 - (BOOL)charValue
 {
@@ -4994,6 +5005,7 @@ static ReefNumberValue reefNumberValue(id number) {
 }
 
 @end
+#endif
 
 @interface __NSCFNumber : NSNumber
 - (id)retain;
@@ -5241,6 +5253,7 @@ static ReefNumberValue reefNumberValue(id number) {
 - (unsigned long)_cfTypeID;
 @end
 
+#ifndef PEAR_APPLE_FOUNDATION	// Apple's Foundation defines this class; with it in the process ours must not
 @implementation NSCharacterSet
 - (BOOL)characterIsMember:(unsigned short)a0
 {
@@ -5300,6 +5313,7 @@ static ReefNumberValue reefNumberValue(id number) {
 }
 
 @end
+#endif
 
 @interface NSMutableCharacterSet : NSCharacterSet
 - (void)addCharactersInRange:(NSRange)a0;
@@ -5311,6 +5325,7 @@ static ReefNumberValue reefNumberValue(id number) {
 - (void)invert;
 @end
 
+#ifndef PEAR_APPLE_FOUNDATION	// Apple's Foundation defines this class; with it in the process ours must not
 @implementation NSMutableCharacterSet
 - (void)addCharactersInRange:(NSRange)a0
 {
@@ -5348,6 +5363,7 @@ static ReefNumberValue reefNumberValue(id number) {
 }
 
 @end
+#endif
 
 @interface __NSCFCharacterSet : NSMutableCharacterSet
 - (id)retain;
@@ -5523,6 +5539,7 @@ static ReefNumberValue reefNumberValue(id number) {
 - (unsigned long)_cfTypeID;
 @end
 
+#ifndef PEAR_APPLE_FOUNDATION	// Apple's Foundation defines this class; with it in the process ours must not
 @implementation NSError
 + (id)errorWithDomain:(id)a0 code:(long)a1 userInfo:(id)a2
 {
@@ -5638,6 +5655,7 @@ static ReefNumberValue reefNumberValue(id number) {
 }
 
 @end
+#endif
 
 @interface __NSCFError : NSError
 - (id)retain;
@@ -5766,6 +5784,7 @@ static ReefNumberValue reefNumberValue(id number) {
 - (void)getValue:(void *)a0;
 @end
 
+#ifndef PEAR_APPLE_FOUNDATION	// Apple's Foundation defines this class; with it in the process ours must not
 @implementation NSConstantIntegerNumber
 - (id)retain
 {
@@ -5809,6 +5828,7 @@ static ReefNumberValue reefNumberValue(id number) {
 }
 
 @end
+#endif
 
 @interface NSConstantFloatNumber : NSNumber
 {
@@ -5823,6 +5843,7 @@ static ReefNumberValue reefNumberValue(id number) {
 - (void)getValue:(void *)a0;
 @end
 
+#ifndef PEAR_APPLE_FOUNDATION	// Apple's Foundation defines this class; with it in the process ours must not
 @implementation NSConstantFloatNumber
 - (id)retain
 {
@@ -5860,6 +5881,7 @@ static ReefNumberValue reefNumberValue(id number) {
 }
 
 @end
+#endif
 
 @interface NSConstantDoubleNumber : NSNumber
 {
@@ -5874,6 +5896,7 @@ static ReefNumberValue reefNumberValue(id number) {
 - (void)getValue:(void *)a0;
 @end
 
+#ifndef PEAR_APPLE_FOUNDATION	// Apple's Foundation defines this class; with it in the process ours must not
 @implementation NSConstantDoubleNumber
 - (id)retain
 {
@@ -5911,6 +5934,7 @@ static ReefNumberValue reefNumberValue(id number) {
 }
 
 @end
+#endif
 
 @interface NSMethodSignature : NSObject
 {
