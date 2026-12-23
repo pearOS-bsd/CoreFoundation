@@ -91,6 +91,7 @@ static CFStringRef copyFormatDescription(void *object, const void *locale) {
     return CFSTR("(null)");
 }
 
+__attribute__((objc_exception, visibility("default")))
 @interface NSException : NSObject
 {
     NSString * _name;

@@ -1068,3 +1068,9 @@ static id *copies(id *list, unsigned long n, BOOL flag) {
 @implementation NSSet (PearProtocols) @end
 @interface NSDictionary (PearProtocols) <NSCopying, NSMutableCopying, NSSecureCoding, NSFastEnumeration> @end
 @implementation NSDictionary (PearProtocols) @end
+@interface NSDate : NSObject @end
+@interface NSNull : NSObject @end
+@interface NSDate (PearProtocols) <NSCopying, NSSecureCoding> @end
+@implementation NSDate (PearProtocols) @end
+@interface NSNull (PearProtocols) <NSCopying, NSSecureCoding> @end
+@implementation NSNull (PearProtocols) @end

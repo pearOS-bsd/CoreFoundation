@@ -55,6 +55,7 @@ CF_EXPORT Boolean _foundation_swift_nsurl_feature_enabled(void) {
 }
 
 @interface NSObject
+- (void)release;
 @end
 
 @interface NSURL : NSObject
@@ -71,5 +72,19 @@ CF_EXPORT Boolean _foundation_swift_nsurl_feature_enabled(void) {
     static CFURLRef placeholder;
     dispatch_once(&once, ^{ placeholder = CFURLCreateWithString(kCFAllocatorDefault, CFSTR("__immutablePlaceholderNSURL"), NULL); });
     return (id)placeholder;
+}
+@end
+
+// Foundation's Swift locale (_NSSwiftLocale) is a subclass and calls these on itself; for exactly NSLocale the CF locale takes the
+// object's place (Apple has a placeholder class for that)
+@interface NSLocale : NSObject
+@end
+extern Class object_getClass(id);
+@implementation NSLocale (PearCF)
+- (id)init { return self; }
+- (id)initWithLocaleIdentifier:(id)identifier {
+    if (object_getClass(self) != objc_getClass("NSLocale")) return self;
+    [self release];
+    return identifier ? (id)CFLocaleCreate(kCFAllocatorDefault, (CFStringRef)(const void *)identifier) : nil;
 }
 @end
