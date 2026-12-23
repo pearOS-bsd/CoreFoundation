@@ -9,6 +9,11 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    # plain: ours alone.  foundation: as pearOS runs it in place of the cache's CoreFoundation, under Apple's Foundation
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [plain, foundation]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
@@ -23,20 +28,24 @@ jobs:
           run: |
             pkg install -y git python3 perl5 llvm21
             sh dyld-repo/tools/sdk/build-dyld.sh /root/oss
-            CC=/usr/local/llvm21/bin/clang python3 tools/build.py out --apple-branches --work /root/oss
+            CC=/usr/local/llvm21/bin/clang python3 tools/build.py out --apple-branches --work /root/oss ${{ matrix.variant == 'foundation' && '--cflag -DPEAR_APPLE_FOUNDATION' || '' }}
             mkdir -p built && cp out/CoreFoundation out/undefined.txt built/
       - uses: actions/upload-artifact@v4
         with:
-          name: CoreFoundation-x86_64
+          name: CoreFoundation-x86_64${{ matrix.variant == 'foundation' && '-foundation' || '' }}
           path: built
   parity:
     needs: build
     runs-on: macos-15-intel
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [plain, foundation]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: CoreFoundation-x86_64
+          name: CoreFoundation-x86_64${{ matrix.variant == 'foundation' && '-foundation' || '' }}
           path: built
       - name: Apple's CoreFoundation
         run: |
@@ -44,7 +53,7 @@ jobs:
           sh tests/parity/run.sh run bin apple
       - uses: actions/upload-artifact@v4
         with:
-          name: parity-apple
+          name: parity-apple-${{ matrix.variant }}
           path: |
             bin
             apple
@@ -57,6 +66,15 @@ jobs:
           codesign -f -s - fw/CoreFoundation.framework/Versions/A/CoreFoundation
           sh tests/parity/run.sh run bin ours "$PWD/fw"
           sh tests/parity/run.sh compare apple ours | tee compare.txt
+      # the notification centres against the Mac's notifyd and distnoted: every line must be the same
+      - name: Notification centres
+        if: always()
+        run: |
+          cc -w -o notify tests/notify/notify.c
+          ./notify > notify-apple.txt
+          DYLD_FRAMEWORK_PATH="$PWD/fw" ./notify > notify-ours.txt
+          diff notify-apple.txt notify-ours.txt
+          cat notify-ours.txt
       - name: Crash reports
         if: always()
         run: |
@@ -65,7 +83,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: parity-ours
+          name: parity-ours-${{ matrix.variant }}
           path: |
             ours
             compare.txt
+            notify-apple.txt
+            notify-ours.txt
