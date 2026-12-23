@@ -219,7 +219,8 @@ static xpc_t connection(int role) {
         }
         CFStringRef d = string(domain);
         if (d) {
-            dispatch_async(eventQueue, ^{ preferencesChanged(d); CFRelease(d); });
+            // on the main queue: Apple delivers a change of another process only to a process whose main run loop turns (seen on macOS)
+            dispatch_async(dispatch_get_main_queue(), ^{ preferencesChanged(d); CFRelease(d); });
         }
     });
     xpc_connection_activate(c);

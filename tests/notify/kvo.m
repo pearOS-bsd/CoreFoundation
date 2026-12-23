@@ -8,6 +8,7 @@ extern void *dlopen(const char *, int);
 extern int printf(const char *, ...);
 extern int fflush(void *);
 extern int usleep(unsigned);
+extern void *dlsym(void *, const char *);
 
 __attribute__((objc_root_class))
 @interface Root
@@ -52,8 +53,11 @@ int main(void) {
     [suite synchronize];
     printf("now %s\n", text([suite stringForKey:S("name")]));
     printf("waiting\n"); fflush(0);
-    for (int i = 0; i < 100 && !(callbacks >= 2); i++) usleep(100000);
-    usleep(300000);
+    // the main run loop turns while it waits (a change of another process is delivered through it, if anywhere)
+    int (*run)(void *, double, char) = dlsym((void *)-2, "CFRunLoopRunInMode");
+    void **mode = dlsym((void *)-2, "kCFRunLoopDefaultMode");
+    for (int i = 0; i < 100 && !(callbacks >= 2); i++) { run(*mode, 0.05, 0); usleep(50000); }
+    for (int i = 0; i < 6; i++) { run(*mode, 0.05, 0); usleep(50000); }
     printf("after the other process: %s\n", text([suite stringForKey:S("name")]));
     [suite removeObjectForKey:S("name")];
     printf("removed: %s\n", text([suite stringForKey:S("name")]));
