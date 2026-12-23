@@ -9,7 +9,8 @@ extern const char *class_getName(void *);
 extern int printf(const char *, ...);
 
 int main(void) {
-    dlopen("/System/Library/Frameworks/Foundation.framework/Foundation", 2);
+    extern char *getenv(const char *);
+    dlopen(getenv("NOFOUNDATION") ? "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation" : "/System/Library/Frameworks/Foundation.framework/Foundation", 2);
     void *(*create)(void *, long, const void *) = dlsym((void *)-2, "CFNumberCreate");
     void **truth = dlsym((void *)-2, "kCFBooleanTrue");
     int value = 100000;

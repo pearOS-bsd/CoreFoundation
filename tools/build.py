@@ -45,6 +45,20 @@ def exports(path):
     return {s for s in out.split() if not s.endswith(":")}
 
 
+def make_upward(path, name):
+    """LC_LOAD_DYLIB of `name` becomes LC_LOAD_UPWARD_DYLIB (thin 64-bit Mach-O)."""
+    data = bytearray(open(path, "rb").read())
+    count, offset = int.from_bytes(data[16:20], "little"), 32
+    for _ in range(count):
+        command, size = int.from_bytes(data[offset:offset + 4], "little"), int.from_bytes(data[offset + 4:offset + 8], "little")
+        if command == 0xC and data[offset + 24:offset + size].split(b"\0")[0] == name:
+            data[offset:offset + 4] = (0x80000023).to_bytes(4, "little")
+            open(path, "wb").write(data)
+            return
+        offset += size
+    sys.exit("upward link: no load command for " + name.decode())
+
+
 def main():
     if len(sys.argv) < 2:
         sys.exit(__doc__)
@@ -157,12 +171,19 @@ def main():
     print(f"compiled: {len(objects)} of {len(sources)}")
 
     dylib = os.path.join(out, "CoreFoundation")
-    r = subprocess.run([LD, "-arch", "x86_64", "-platform_version", "macos", c.get("minos", "11.0"), c.get("minos", "11.0"), "-dylib",
+    # under Apple's Foundation: Apple's CoreFoundation links it "upward" (its classes are the superclasses of some of CoreFoundation's: NSNumber,
+    # NSString, NSValue), so a program that links CoreFoundation only has them too.  ld64.lld has no upward link: a normal one is made
+    # (against compat/tbd, which lists no symbol) and the load command is changed afterwards.
+    upward = "-DPEAR_APPLE_FOUNDATION" in cflags
+    needed = ["-needed_library", os.path.join(REPO, "compat", "tbd", "Foundation.tbd")] if upward else []
+    r = subprocess.run([LD, "-arch", "x86_64", *needed, "-platform_version", "macos", c.get("minos", "11.0"), c.get("minos", "11.0"), "-dylib",
                         "-install_name", sys.argv[sys.argv.index("--install-name") + 1] if "--install-name" in sys.argv else c["id"], "-current_version", c["version"], "-compatibility_version", c["compat"],
                         "-undefined", "dynamic_lookup", "-o", dylib, *objects], capture_output=True, text=True)
     if r.returncode:
         print("link failed:\n" + r.stderr[-3000:])
         sys.exit(1)
+    if upward:
+        make_upward(dylib, b"/System/Library/Frameworks/Foundation.framework/Versions/C/Foundation")
     undefined = subprocess.run([NM, "-u", "--format=just-symbols", dylib], capture_output=True, text=True, check=True).stdout.split()
     open(os.path.join(out, "undefined.txt"), "w").write("\n".join(sorted(undefined)) + "\n")
     ours = exports(dylib)
