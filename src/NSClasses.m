@@ -6266,7 +6266,9 @@ extern id objc_msgSend(id, SEL, ...);
 - (void)_invokeUsingIMP:(void * *)a0
 {
     struct ReefSignature *layout = [_signature _reefSignature];
-    if (layout->argumentCount < (a0 == NULL) + 1) {
+    // pearOS: a block's signature (@? first) calls the block's function, with the block itself (the target) as the first argument
+    int block = a0 == NULL && layout->argumentCount > 0 && layout->arguments[0].type[0] == '@' && layout->arguments[0].type[1] == '?';
+    if (!block && layout->argumentCount < (a0 == NULL) + 1) {
         [NSException raise:NSInvalidArgumentException format:CFSTR("-[NSInvocation invoke]: the method signature has no target and selector")];
     }
     if ([self target] == nil) {
@@ -6278,6 +6280,10 @@ extern id objc_msgSend(id, SEL, ...);
     }
     void *function = layout->resultKind == 1 ? (void *)objc_msgSend_stret : (void *)objc_msgSend;
     if (a0 != NULL) function = a0;
+    if (block) {
+        struct { void *isa; int flags, reserved; void *invoke; } *literal = (void *)[self target];
+        function = literal->invoke;
+    }
     reefFrameCall(_frame, layout->frameLength, function, layout->resultKind);
 }
 

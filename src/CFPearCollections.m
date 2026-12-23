@@ -1046,3 +1046,25 @@ static id *copies(id *list, unsigned long n, BOOL flag) {
     return [e autorelease];
 }
 @end
+
+#pragma mark - the protocols the classes adopt (from Apple's metadata; NSXPCEncoder and NSKeyedArchiver ask for NSSecureCoding)
+
+@protocol NSCopying - (id)copyWithZone:(void *)zone; @end
+@protocol NSMutableCopying - (id)mutableCopyWithZone:(void *)zone; @end
+@protocol NSCoding
+- (void)encodeWithCoder:(id)coder;
+- (id)initWithCoder:(id)coder;
+@end
+@protocol NSSecureCoding <NSCoding>
++ (BOOL)supportsSecureCoding;
+@end
+@protocol NSFastEnumeration @end
+
+// the coding methods themselves are Foundation's categories (Apple's CoreFoundation has empty ones)
+#pragma clang diagnostic ignored "-Wprotocol"
+@interface NSArray (PearProtocols) <NSCopying, NSMutableCopying, NSSecureCoding, NSFastEnumeration> @end
+@implementation NSArray (PearProtocols) @end
+@interface NSSet (PearProtocols) <NSCopying, NSMutableCopying, NSSecureCoding, NSFastEnumeration> @end
+@implementation NSSet (PearProtocols) @end
+@interface NSDictionary (PearProtocols) <NSCopying, NSMutableCopying, NSSecureCoding, NSFastEnumeration> @end
+@implementation NSDictionary (PearProtocols) @end
