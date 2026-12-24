@@ -512,3 +512,83 @@ EXPORT xpc_object_t _CFXPCCreateXPCObjectFromCFObject(CFTypeRef o) {
     }
     return NULL;
 }
+
+// ---------------------------------------------------------------- _CFStringValidateFormat
+// May `format` be used with the arguments `expected` describes?  Every argument it uses must be one of `expected`, of a compatible kind.
+// Which kinds are compatible was measured on macOS 26.7.2 (every pair of conversions): integers of any size are one kind; %f %g %a are one;
+// a pointer is taken where an integer, a C string or an object is expected.
+
+enum { fmtNone, fmtInt, fmtUniChar, fmtDouble, fmtLongDouble, fmtCString, fmtUniString, fmtObject, fmtPointer, fmtWritten, fmtPlural, fmtOther };
+enum { fmtMaxArgs = 128 };
+
+// fills kinds[argument] (and, for the untrusted string, checks each against them); false: more arguments than fit, or a use that does not fit
+static Boolean scanFormat(CFStringRef string, uint8_t *kinds, const uint8_t *expected) {
+    CFIndex length = CFStringGetLength(string), next = 0;
+    CFStringInlineBuffer in;
+    CFStringInitInlineBuffer(string, &in, CFRangeMake(0, length));
+    #define AT(i) ((i) < length ? CFStringGetCharacterFromInlineBuffer(&in, i) : 0)
+    for (CFIndex i = 0; i < length; i++) {
+        if (AT(i) != '%') continue;
+        ++i;
+        if (AT(i) == '%') continue;
+        CFIndex position = -1, stars[2], nstars = 0;
+        int longDouble = 0;
+        uint8_t kind = fmtNone;
+        CFIndex number = 0, j = i;
+        for (; AT(j) >= '0' && AT(j) <= '9'; j++) number = number * 10 + (AT(j) - '0');
+        if (AT(j) == '$' && j > i) position = number - 1, i = j + 1;
+        for (; i < length && kind == fmtNone; i++) {
+            UniChar c = AT(i);
+            if (c == '*') {
+                CFIndex k = i + 1, n = 0;
+                for (; AT(k) >= '0' && AT(k) <= '9'; k++) n = n * 10 + (AT(k) - '0');
+                if (nstars == 2) return false;
+                if (AT(k) == '$' && k > i + 1) stars[nstars++] = n - 1, i = k;
+                else stars[nstars++] = next++;
+            } else if (c == '#' && AT(i + 1) == '@') {	// %#@name@: a plural variable
+                for (i += 2; i < length && AT(i) != '@'; i++) {}
+                kind = fmtPlural;
+                break;
+            } else if (c == 'L') longDouble = 1;
+            else if (strchr("diouxXcDOU", c) && c) { kind = fmtInt; break; }
+            else if (c == 'C') { kind = fmtUniChar; break; }
+            else if (strchr("aAeEfFgG", c) && c) { kind = longDouble ? fmtLongDouble : fmtDouble; break; }
+            else if (c == 's') { kind = fmtCString; break; }
+            else if (c == 'S') { kind = fmtUniString; break; }
+            else if (c == '@') { kind = fmtObject; break; }
+            else if (c == 'p') { kind = fmtPointer; break; }
+            else if (c == 'n') { kind = fmtWritten; break; }
+            else if (!(c < 128 && c && strchr("-+ #0123456789.'hlqjzt", c))) { kind = fmtOther; break; }
+        }
+        if (kind == fmtNone || kind == fmtOther) continue;
+        for (int s = 0; s <= nstars; s++) {
+            CFIndex arg = s < nstars ? stars[s] : position >= 0 ? position : next++;
+            uint8_t k = s < nstars ? fmtInt : kind;
+            if (arg < 0 || arg >= fmtMaxArgs) return false;
+            if (!expected) { kinds[arg] = k; continue; }
+            uint8_t e = expected[arg];
+            Boolean fits = e == k
+                || (e == fmtInt && (k == fmtUniChar || k == fmtPointer))
+                || ((e == fmtCString || e == fmtUniString || e == fmtObject) && k == fmtPointer)
+                || (e == fmtPointer && (k == fmtCString || k == fmtUniString));
+            if (!fits) return false;
+        }
+    }
+    #undef AT
+    return true;
+}
+
+extern const CFStringRef kCFErrorDebugDescriptionKey;
+Boolean __CFPearValidateFormat(CFStringRef format, CFStringRef expected, CFErrorRef *error) {
+    uint8_t kinds[fmtMaxArgs] = {0};
+    if (scanFormat(expected, kinds, NULL) && scanFormat(format, NULL, kinds)) return true;
+    if (error) {
+        CFStringRef text = CFStringCreateWithFormat(NULL, NULL, CFSTR("Format '%@' does not match expected '%@'"), format, expected);
+        const void *key = kCFErrorDebugDescriptionKey, *value = text;
+        CFDictionaryRef info = CFDictionaryCreate(NULL, &key, &value, 1, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+        *error = CFErrorCreate(NULL, kCFErrorDomainCocoa, 2048, info);
+        CFRelease(info);
+        CFRelease(text);
+    }
+    return false;
+}

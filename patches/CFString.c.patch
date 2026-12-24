@@ -181,7 +181,7 @@
 +
 +// `format` may use the specifiers of `expected`, or fewer
 +CF_EXPORT Boolean _CFStringValidateFormat(CFStringRef format, CFStringRef expected, CFErrorRef *error) {
-+    return __CFStringValidateFormat(expected, format, 0, error) >= 0;
++    extern Boolean __CFPearValidateFormat(CFStringRef, CFStringRef, CFErrorRef *); return __CFPearValidateFormat(format, expected, error);
 +}
 +
 +CF_EXPORT Boolean _CFStringAppendValidatedFormatAndArguments(CFMutableStringRef output, CFDictionaryRef options, CFDictionaryRef stringsDict, CFStringRef expected, CFStringRef format, va_list args, CFErrorRef *error) {
