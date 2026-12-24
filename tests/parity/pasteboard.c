@@ -30,9 +30,12 @@ extern R CFPasteboardIsDataPromised(CFPasteboardRef, long gen, long item, CFStri
 extern RData CFPasteboardCopyData(CFPasteboardRef, long gen, long item, CFStringRef flavor);
 extern R CFPasteboardGetDataFlags(CFPasteboardRef, long gen, long item, CFStringRef flavor);
 extern R CFPasteboardSetDataFlags(CFPasteboardRef, long gen, long item, CFStringRef flavor, long flags);
-extern R CFPasteboardGetIsExcludedFromHistory(CFPasteboardRef, long gen);
-extern int CFPasteboardSetIsExcludedFromHistory(CFPasteboardRef, long gen, Boolean);
-extern R CFPasteboardCopySourceSigningIdentifier(CFPasteboardRef, long gen);
+/* new in macOS 26: looked up, so that the program also builds with the older SDK of the CI machines */
+static R (*CFPasteboardGetIsExcludedFromHistory)(CFPasteboardRef, long gen);
+static int (*CFPasteboardSetIsExcludedFromHistory)(CFPasteboardRef, long gen, Boolean);
+static R (*CFPasteboardCopySourceSigningIdentifier)(CFPasteboardRef, long gen);
+static R missingR(CFPasteboardRef pb, long gen) { return (R){-999, 0, 0}; }
+static int missingSet(CFPasteboardRef pb, long gen, Boolean on) { return -999; }
 extern int CFPasteboardSetExpirationDate(CFPasteboardRef, long gen, CFDateRef);
 extern int CFPasteboardMakeGenerationLocalOnly(CFPasteboardRef, long gen);
 extern CFStringRef CFPasteboardCreateStringFromData(CFAllocatorRef, CFDataRef);
@@ -197,6 +200,9 @@ int main(int argc, char **argv)
 	start();
 	alarm(120);
 	self = argv[0];
+	CFPasteboardGetIsExcludedFromHistory = dlsym(RTLD_DEFAULT, "CFPasteboardGetIsExcludedFromHistory") ?: (void *)missingR;
+	CFPasteboardSetIsExcludedFromHistory = dlsym(RTLD_DEFAULT, "CFPasteboardSetIsExcludedFromHistory") ?: (void *)missingSet;
+	CFPasteboardCopySourceSigningIdentifier = dlsym(RTLD_DEFAULT, "CFPasteboardCopySourceSigningIdentifier") ?: (void *)missingR;
 	if (argc == 3) {
 		CFStringRef n = CFStringCreateWithCString(NULL, argv[2], kCFStringEncodingUTF8);
 		CFPasteboardRef pb = CFPasteboardCreate(NULL, n);
