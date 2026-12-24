@@ -14,6 +14,9 @@
 #include <sys/param.h>
 #include <unistd.h>
 
+// the volume number macOS writes for the two volumes of the startup disk (its statfs ids are others), as every Mac's reference URLs show
+#define STARTUP_VOLUME 6571367u
+
 extern ssize_t fsgetpath(char *, size_t, fsid_t *, uint64_t);
 
 static void fail(CFErrorRef *error, int number) {
@@ -38,7 +41,10 @@ CFURLRef CFURLCreateFileReferenceURL(CFAllocatorRef allocator, CFURLRef url, CFE
         return NULL;
     }
     bool directory = answer.type == 2;	// VDIR
-    CFStringRef text = CFStringCreateWithFormat(NULL, NULL, CFSTR("file:///.file/id=%u.%llu%s"), (uint32_t)answer.fsid.val[0], (unsigned long long)answer.id, directory ? "/" : "");
+    uint32_t volume = (uint32_t)answer.fsid.val[0];
+    struct statfs on;
+    if (statfs((const char *)path, &on) == 0 && (strcmp(on.f_mntonname, "/") == 0 || strcmp(on.f_mntonname, "/System/Volumes/Data") == 0)) volume = STARTUP_VOLUME;
+    CFStringRef text = CFStringCreateWithFormat(NULL, NULL, CFSTR("file:///.file/id=%u.%llu%s"), volume, (unsigned long long)answer.id, directory ? "/" : "");
     CFURLRef result = CFURLCreateWithString(allocator, text, NULL);
     CFRelease(text);
     return result;
@@ -53,10 +59,13 @@ __attribute__((visibility("hidden"))) CFStringRef __CFPearPathOfFileID(CFAllocat
     if (!CFStringGetCString(reference, text, sizeof text, kCFStringEncodingUTF8) || sscanf(text, "/.file/id=%u.%llu%n", &volume, &file, &used) != 2) return NULL;
     struct statfs mounts[64];
     int n = getfsstat(mounts, sizeof mounts, MNT_NOWAIT);
-    fsid_t fsid = { { (int32_t)volume, 0 } };
-    for (int i = 0; i < n; i++)
-        if ((uint32_t)mounts[i].f_fsid.val[0] == volume) fsid = mounts[i].f_fsid;
-    if (fsgetpath(path, sizeof path, &fsid, file) < 0) return NULL;
+    ssize_t found = -1;
+    // the startup disk's number stands for the data volume, then the system volume
+    for (int pass = 0; pass < 2 && found < 0; pass++)
+        for (int i = 0; i < n && found < 0; i++)
+            if (volume == STARTUP_VOLUME ? strcmp(mounts[i].f_mntonname, pass ? "/" : "/System/Volumes/Data") == 0 : !pass && (uint32_t)mounts[i].f_fsid.val[0] == volume)
+                found = fsgetpath(path, sizeof path, &mounts[i].f_fsid, file);
+    if (found < 0) return NULL;
     if (text[used]) strlcat(path, text + used, sizeof path);
     return CFStringCreateWithCString(allocator, path, kCFStringEncodingUTF8);
 }

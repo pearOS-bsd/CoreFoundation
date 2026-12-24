@@ -2,21 +2,48 @@
 # The patched file is a derived work: Apache License v2.0 with Runtime Library Exception.
 --- CFURL.c
 +++ CFURL.c
-@@ -5260,6 +5260,13 @@
+@@ -4425,6 +4425,15 @@
+     return ( path && CFStringHasPrefix(path, fileIDPreamble) );
+ }
+ 
++// pearOS: a file reference path becomes the path of that file
++static CFStringRef __CFPearResolved(CFAllocatorRef alloc, CFStringRef path) {
++    extern CFStringRef __CFPearPathOfFileID(CFAllocatorRef, CFStringRef);
++    if ( !path || !CFStringHasPrefix(path, CFSTR(FILE_ID_PREAMBLE)) ) return path;
++    CFStringRef found = __CFPearPathOfFileID(alloc, path);
++    CFRelease(path);
++    return found;
++}
++
+ CF_EXPORT CFStringRef CFURLCopyFileSystemPath(CFURLRef anURL, CFURLPathStyle pathStyle) {
+ #pragma GCC diagnostic push
+ #pragma GCC diagnostic ignored "-Wdeprecated"
+@@ -4463,6 +4472,7 @@
+     if ( ! result ) {
+         // fall back to slower way.
+         result = CFURLCreateStringWithFileSystemPath(alloc, anURL, pathStyle, false);
++        if ( pathStyle == kCFURLPOSIXPathStyle ) result = __CFPearResolved(alloc, result);
+     }
+ #else // !TARGET_OS_OSX
+     result = CFURLCreateStringWithFileSystemPath(alloc, anURL, pathStyle, false);
+@@ -4611,7 +4621,7 @@
+         }
+     }
+     // else fall back to slower way.
+-    path = CFURLCreateStringWithFileSystemPath(alloc, url, kCFURLPOSIXPathStyle, resolveAgainstBase);
++    path = __CFPearResolved(alloc, CFURLCreateStringWithFileSystemPath(alloc, url, kCFURLPOSIXPathStyle, resolveAgainstBase));
+     if (path) {
+         Boolean convResult = CFStringGetFileSystemRepresentation(path, (char *)buffer, bufLen);
+         CFRelease(path);
+@@ -5260,6 +5270,7 @@
  	    netLoc = CFURLCopyNetLocation( url );
  	    rSpec = CFURLCopyResourceSpecifier( url );
  	}
-+	// pearOS: a file reference path becomes the path of that file
-+	if ( fsPath && _pathHasFileIDPrefix(fsPath) ) {
-+	    extern CFStringRef __CFPearPathOfFileID(CFAllocatorRef, CFStringRef);
-+	    CFStringRef found = __CFPearPathOfFileID(alloc, fsPath);
-+	    CFRelease(fsPath);
-+	    fsPath = found;
-+	}
++	fsPath = __CFPearResolved(alloc, fsPath);	// pearOS
  	if ( fsPath ) {
  	    CFStringRef urlPath = _replacePathIllegalCharacters( fsPath, alloc, true );
              
-@@ -5303,7 +5310,9 @@
+@@ -5303,7 +5314,9 @@
  #endif
  
  
