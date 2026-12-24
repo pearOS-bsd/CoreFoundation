@@ -29,7 +29,13 @@ What made the difference (all found by the parity runs): `__CFInitialize` was ne
 * `src/CFPearTaggedString.m`: tagged strings bit for bit as macOS 26 x86_64 makes them (tag 2 with 8-, 6- and 5-bit packing, tag 0 for longer constant buffers); every short ASCII string of the system allocator is one.
 * `src/CFPearSPI2.c` and the ends of `patches/CFString.c.patch`: 49 former stubs (strings and format validation, CFBundle localisation, display path components, the user's units, application version, error call stacks, exception operations, CF objects in XPC messages).
 * `tests/parity/spi2.c`: 172 of the lines are the same as Apple's on macOS 26.7.2 except 7 (a positional and a `%ld` format validation that Apple accepts, the description of preference strings and of an array).
-* Still stubs among what Foundation and AppKit import: 78, of them 35 `CFPasteboard*` (a client of `pboard`), CFURL promises / security scope / file references, `CFServiceController`, `CFVolumeObserver`, the run loop options.
+* `src/CFPearPasteboard.c` (2026-12-24): the 35 `CFPasteboard*` names, the client of `pboard` on Apple's wire.  `tests/parity/pasteboard.c` (207 lines)
+  gives the same output with Apple's CoreFoundation and ours against Apple's `pboard` (macOS 26.7.2) and against ours (`d/darwin/pboard`, on the lab VM too).
+  Not done: approval dialogs, sandbox extensions / security scope enforcement, pattern detection, universal clipboard, unique promise file names.
+* `src/CFPearURLPrivate.c`: URL promises, security scope (kept, not enforced), `_CFRunLoopGetRunOptions`, `CFServiceControllerCanConnect`;
+  `_CFStringValidateFormat` accepts the same pairs as macOS (every pair of conversions measured).
+* Still stubs among what Foundation and AppKit import: 33 (bidi levels, `CFVolumeObserver`, the other `CFServiceController` calls, aliases /
+  bookmarks / file ids, predicate policy, `NSMessageBuilder`, forwarding prep, Mach port records, preference and bundle leftovers).
 
 ### Not done, with the reason (a name present is not behaviour)
 * **Tagged dates and Foundation's own collection classes**: on the Mac `CFArrayCreate` and friends give `__NSArrayI` ... and dates are tagged pointers, so `CFCopyDescription`/`%@` of them is Foundation's text (`(\n    x,\n ...)`), ours is CF's (`<CFArray ...>`).  9 lines of the tests.  Needs the native classes (the Foundation repository).
