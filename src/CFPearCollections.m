@@ -1082,3 +1082,64 @@ static id *copies(id *list, unsigned long n, BOOL flag) {
 @implementation NSDate (PearProtocols) @end
 @interface NSNull (PearProtocols) <NSCopying, NSSecureCoding> @end
 @implementation NSNull (PearProtocols) @end
+// the other classes of Apple's CoreFoundation that adopt them (without these NSXPCDecoder refuses the class: the Finder's first LaunchServices reply carries an NSURL)
+@interface NSURL : NSObject @end
+@interface NSURL (PearProtocols) <NSCopying, NSSecureCoding> @end
+@implementation NSURL (PearProtocols) @end
+@interface NSLocale : NSObject @end
+@interface NSLocale (PearProtocols) <NSCopying, NSSecureCoding> @end
+@implementation NSLocale (PearProtocols) @end
+@interface NSCalendar : NSObject @end
+@interface NSCalendar (PearProtocols) <NSCopying, NSSecureCoding> @end
+@implementation NSCalendar (PearProtocols) @end
+@interface NSDateComponents : NSObject @end
+@interface NSDateComponents (PearProtocols) <NSCopying, NSSecureCoding> @end
+@implementation NSDateComponents (PearProtocols) @end
+@interface NSTimeZone : NSObject @end
+@interface NSTimeZone (PearProtocols) <NSCopying, NSSecureCoding> @end
+@implementation NSTimeZone (PearProtocols) @end
+@interface NSException : NSObject @end
+@interface NSException (PearProtocols) <NSCopying, NSSecureCoding> @end
+@implementation NSException (PearProtocols) @end
+@interface NSFileSecurity : NSObject @end
+@interface NSFileSecurity (PearProtocols) <NSCopying, NSSecureCoding> @end
+@implementation NSFileSecurity (PearProtocols) @end
+@interface __NSCFLocale : NSObject @end
+@interface __NSCFLocale (PearProtocols) <NSCopying, NSSecureCoding> @end
+@implementation __NSCFLocale (PearProtocols) @end
+@interface NSData : NSObject @end
+@interface NSData (PearProtocols) <NSCopying, NSMutableCopying, NSSecureCoding> @end
+@implementation NSData (PearProtocols) @end
+@interface __NSCFData : NSObject @end
+@interface __NSCFData (PearProtocols) <NSCopying, NSMutableCopying, NSSecureCoding> @end
+@implementation __NSCFData (PearProtocols) @end
+@interface __NSCFAttributedString : NSObject @end
+@interface __NSCFAttributedString (PearProtocols) <NSCopying, NSMutableCopying, NSSecureCoding> @end
+@implementation __NSCFAttributedString (PearProtocols) @end
+@interface NSOrderedSet : NSObject @end
+@interface NSOrderedSet (PearProtocols) <NSCopying, NSMutableCopying, NSSecureCoding, NSFastEnumeration> @end
+@implementation NSOrderedSet (PearProtocols) @end
+@interface NSMutableOrderedSet : NSObject @end
+@interface NSMutableOrderedSet (PearProtocols) <NSCopying, NSMutableCopying, NSSecureCoding, NSFastEnumeration> @end
+@implementation NSMutableOrderedSet (PearProtocols) @end
+@interface NSPort : NSObject @end
+@interface NSPort (PearProtocols) <NSCopying, NSCoding> @end
+@implementation NSPort (PearProtocols) @end
+@interface NSMachPort : NSObject @end
+@interface NSMachPort (PearProtocols) <NSCopying, NSCoding> @end
+@implementation NSMachPort (PearProtocols) @end
+@interface NSBlock : NSObject @end
+@interface NSBlock (PearProtocols) <NSCopying> @end
+@implementation NSBlock (PearProtocols) @end
+@interface NSEnumerator (PearProtocols) <NSFastEnumeration> @end
+@implementation NSEnumerator (PearProtocols) @end
+
+// -[NSEnumerator allObjects] is CoreFoundation's: the objects not yet returned
+@interface NSEnumerator (PearAllObjects) @end
+@implementation NSEnumerator (PearAllObjects)
+- (id)allObjects {
+    CFMutableArrayRef a = CFArrayCreateMutable(NULL, 0, &kCFTypeArrayCallBacks);
+    for (id o; (o = [(id)self nextObject]);) CFArrayAppendValue(a, (const void *)o);
+    return (id)CFAutorelease(a);
+}
+@end

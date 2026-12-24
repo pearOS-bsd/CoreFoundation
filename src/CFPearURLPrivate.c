@@ -151,11 +151,27 @@ EXPORT CFURLRef _CFURLCreateWithFileSystemPathCachingResourcePropertiesForKeys(C
 
 // ---------------------------------------------------------------- run loop options, service controller
 
-// options of a run made with them (CFRunLoopRunSpecificWithOptions, which nothing here calls): none
+// A run with options.  CFRunLoopRunSpecific of macOS 26.7.2 is RunSpecificWithOptions with options = returnAfterSourceHandled ? 1 : 0
+// (read from the function in the running process); the other bits are not known and are ignored.  The Finder's main loop runs in this:
+// as a stub that answers 0 it span at 100% CPU and nothing was drawn.
+EXPORT SInt32 CFRunLoopRunInModeWithOptions(CFStringRef mode, CFTimeInterval seconds, CFOptionFlags options) {
+    return CFRunLoopRunInMode(mode, seconds, (options & 1) != 0);
+}
+// options of a run made with them: none are kept
 EXPORT CFOptionFlags CFRunLoopGetRunOptions(void) { return 0; }
 // hints to the power management of macOS (app nap, automatic termination), which pearOS does not have
 EXPORT void pearRunLoopSetOptionsReason(CFOptionFlags options, CFStringRef reason) __asm__("___CFRunLoopSetOptionsReason");
 EXPORT void pearRunLoopSetOptionsReason(CFOptionFlags options, CFStringRef reason) { (void)options, (void)reason; }
+EXPORT void pearRunLoopSetOptions(CFOptionFlags options) __asm__("___CFRunLoopSetOptions");
+EXPORT void pearRunLoopSetOptions(CFOptionFlags options) { (void)options; }
+
+// a framework names the class its CFType is an instance of (RunningBoardServices, the Finder's process)
+extern void _CFRuntimeBridgeTypeToClass(CFTypeID, const void *);
+EXPORT void pearRuntimeBridgeClasses(CFTypeID type, const char *name) __asm__("__CFRuntimeBridgeClasses");
+EXPORT void pearRuntimeBridgeClasses(CFTypeID type, const char *name) {
+    const void *cls = name ? (const void *)objc_lookUpClass(name) : NULL;
+    if (cls) _CFRuntimeBridgeTypeToClass(type, cls);
+}
 
 // a service provider is there when its message port is
 EXPORT Boolean CFServiceControllerCanConnect(CFStringRef provider) {

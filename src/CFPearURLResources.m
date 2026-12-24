@@ -73,6 +73,22 @@ EXPORT CFDictionaryRef CFURLCopyResourcePropertiesForKeys(CFURLRef url, CFArrayR
     return CFDictionaryCreate(CFGetAllocator(url), NULL, NULL, 0, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
 }
 
+// the plain-value form (CoreFoundation of macOS 26.7.2: the URL's cache and a local error are added, CoreServicesInternal does it)
+EXPORT Boolean pearURLValuesAndFlags(CFURLRef url, unsigned long long requested, unsigned long long *actual, void *values, unsigned long long mask, unsigned long long *flags, CFErrorRef *error) __asm__("__CFURLCopyResourcePropertyValuesAndFlags");
+EXPORT Boolean pearURLValuesAndFlags(CFURLRef url, unsigned long long requested, unsigned long long *actual, void *values, unsigned long long mask, unsigned long long *flags, CFErrorRef *error) {
+    if (!fileURL(url)) {
+        if (actual) *actual = 0;
+        if (flags) *flags = 0;
+        return true;
+    }
+    typedef Boolean (*Copy)(CFURLRef, unsigned long long, unsigned long long *, void *, unsigned long long, unsigned long long *, void *, CFErrorRef *);
+    CALL("_FSURLCopyResourcePropertyValuesAndFlags", Copy);
+    CFErrorRef made = NULL;
+    if (call && call(url, requested, actual, values, mask, flags, __CFURLResourceInfoPtr(url), &made)) return true;
+    hand(made, error);
+    return false;
+}
+
 typedef Boolean (*SetOne)(CFURLRef, CFStringRef, CFTypeRef, Boolean, void *, CFErrorRef *);
 
 EXPORT Boolean CFURLSetResourcePropertyForKey(CFURLRef url, CFStringRef key, CFTypeRef value, CFErrorRef *error) {
