@@ -291,6 +291,11 @@ static void bundles(void)
 		out("string other table", "%s", cs(_CFBundleCopyLocalizedStringForLocalizations(b, CFSTR("x"), NULL, CFSTR("Other"), frl)));
 		out("string no list", "%s", cs(_CFBundleCopyLocalizedStringForLocalizations(b, CFSTR("hello"), NULL, NULL, NULL)));
 	}
+	SYM(CFStringRef, CFBundleCopyLocalizedStringForLocalizations, CFBundleRef, CFStringRef, CFStringRef, CFStringRef, CFArrayRef);
+	NEED(CFBundleCopyLocalizedStringForLocalizations) {
+		out("preferred fr", "%s", cs(CFBundleCopyLocalizedStringForLocalizations(b, CFSTR("hello"), CFSTR("?"), NULL, frl)));
+		out("preferred de", "%s", cs(CFBundleCopyLocalizedStringForLocalizations(b, CFSTR("hello"), CFSTR("?"), NULL, del)));
+	}
 	SYM(CFDictionaryRef, CFBundleCopyLocalizedStringTableForLocalization, CFBundleRef, CFStringRef, CFStringRef);
 	NEED(CFBundleCopyLocalizedStringTableForLocalization) {
 		showdict("table fr", CFBundleCopyLocalizedStringTableForLocalization(b, NULL, CFSTR("fr")));

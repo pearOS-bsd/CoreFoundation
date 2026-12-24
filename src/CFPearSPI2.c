@@ -7,6 +7,7 @@
 #include <CoreFoundation/CFCharacterSet.h>
 #include <dlfcn.h>
 #include <objc/runtime.h>
+#include <objc/message.h>
 #include <pthread.h>
 #include <stdlib.h>
 #include <string.h>
@@ -78,6 +79,13 @@ EXPORT void *_CFCreateArrayStorage(size_t count, Boolean zeroed, size_t *actual)
     void *p = zeroed ? calloc(1, size) : malloc(size);
     if (p && actual) *actual = size / sizeof(void *);
     return p;
+}
+
+// a format string of another class may carry how its specifiers are to be shown
+EXPORT CFDictionaryRef _CFStringGetFormatSpecifierConfiguration(CFStringRef format) {
+    SEL s = sel_registerName("formatConfiguration");
+    if (!class_respondsToSelector(object_getClass((id)format), s)) return NULL;
+    return ((CFDictionaryRef (*)(id, SEL))objc_msgSend)((id)format, s);
 }
 
 // ---------------------------------------------------------------- the version of the application and of libraries
@@ -269,6 +277,16 @@ EXPORT CFStringRef _CFBundleCopyLocalizedStringForLocalizations(CFBundleRef bund
     CFRelease(use);
     if (r) return r;
     return CFRetain(value && CFStringGetLength(value) ? value : key ? key : CFSTR(""));
+}
+
+// the same for the user's preferences: the bundle's localizations that serve them
+EXPORT CFStringRef CFBundleCopyLocalizedStringForLocalizations(CFBundleRef bundle, CFStringRef key, CFStringRef value, CFStringRef table, CFArrayRef preferences) {
+    CFArrayRef have = CFBundleCopyBundleLocalizations(bundle);
+    CFArrayRef use = have && preferences ? CFBundleCopyLocalizationsForPreferences(have, preferences) : NULL;
+    CFStringRef r = _CFBundleCopyLocalizedStringForLocalizations(bundle, key, value, table, use);
+    if (use) CFRelease(use);
+    if (have) CFRelease(have);
+    return r;
 }
 
 EXPORT CFDictionaryRef CFBundleCopyLocalizedStringTableForLocalization(CFBundleRef bundle, CFStringRef table, CFStringRef localization) {
