@@ -1,0 +1,28 @@
+# pearOS changes to CFURL.c of CoreFoundation (swift-corelibs-foundation swift-6.0-RELEASE): file reference URLs.
+# The patched file is a derived work: Apache License v2.0 with Runtime Library Exception.
+--- CFURL.c
++++ CFURL.c
+@@ -5260,6 +5260,13 @@
+ 	    netLoc = CFURLCopyNetLocation( url );
+ 	    rSpec = CFURLCopyResourceSpecifier( url );
+ 	}
++	// pearOS: a file reference path becomes the path of that file
++	if ( fsPath && _pathHasFileIDPrefix(fsPath) ) {
++	    extern CFStringRef __CFPearPathOfFileID(CFAllocatorRef, CFStringRef);
++	    CFStringRef found = __CFPearPathOfFileID(alloc, fsPath);
++	    CFRelease(fsPath);
++	    fsPath = found;
++	}
+ 	if ( fsPath ) {
+ 	    CFStringRef urlPath = _replacePathIllegalCharacters( fsPath, alloc, true );
+             
+@@ -5303,7 +5310,9 @@
+ #endif
+ 
+ 
++#if !TARGET_OS_MAC   // pearOS: src/CFPearFileReference.c
+ CFURLRef CFURLCreateFileReferenceURL(CFAllocatorRef alloc, CFURLRef url, CFErrorRef *error) { return NULL; }
++#endif
+ 
+ #if DEPLOYMENT_RUNTIME_SWIFT
+ 
