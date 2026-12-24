@@ -37,7 +37,13 @@ What made the difference (all found by the parity runs): `__CFInitialize` was ne
 * The 33 names Foundation and AppKit still imported as stubs are real (`CFPearBidi.c`, `CFPearUText.c`, `CFPearServices.c`,
   `CFPearVolumeObserver.c`, `CFPearSPI3.c`, `CFPearPredicatePolicy.c` ...; `tests/parity/spi3.c`), 47 more in `CFPearSPI4.c`: stubs 303 -> 201.
 * `src/CFPearURLResources.m`: resource values and bookmarks of file URLs through CoreServicesInternal, with `NSURL`'s methods for them
-  (`tests/parity/urlres.m`).  Not done: file reference URLs, resolving a bookmark.
+  (`tests/parity/urlres.m`).  Not done: resolving a bookmark.
+
+### Class methods of Apple's CoreFoundation, file reference URLs (2026-12-24)
+* `src/CFPearOrderedSet.m`, `CFPearCalendar.m`, `CFPearLocale.m`: NSOrderedSet, NSMutableOrderedSet, NSCalendar, NSDateComponents, NSLocale,
+  NSTimeZone.  `tests/parity/classes.m`: 352 of 352 lines.  Methods missing by name: 1970 -> 1585 of 2785 (public classes: 269).
+* `src/CFPearFileReference.c`: file reference URLs (`tests/parity/fileref.c`).  A moved file is not found through its bookmark yet.  Do not run
+  `fileref` without an argument on a shared darwinator VM: see the `fsgetpath` bug in docs `COREFOUNDATION.md`, Round 12.
 
 ### Not done, with the reason (a name present is not behaviour)
 * **Tagged dates and Foundation's own collection classes**: on the Mac `CFArrayCreate` and friends give `__NSArrayI` ... and dates are tagged pointers, so `CFCopyDescription`/`%@` of them is Foundation's text (`(\n    x,\n ...)`), ours is CF's (`<CFArray ...>`).  9 lines of the tests.  Needs the native classes (the Foundation repository).
@@ -45,7 +51,7 @@ What made the difference (all found by the parity runs): `__CFInitialize` was ne
 * **Error descriptions of NSError domains** (Cocoa 3840 text, POSIX failure reason): Foundation's `-localizedDescription` is not reached from CFError of ours; 4 lines.
 * **Preferences** are the 6.0 base's file code, not `cfprefsd`: on macOS `CFPreferencesAppSynchronize` answers 0 and **no plist file is written** (Apple's writes `~/Library/Preferences/<id>.plist`), although the calls under it (`mkstemp`, `CFURLWriteDataAndPropertiesToResource`, plist bytes, destroy) answer exactly as Apple's (`tests/parity/files.c`, 10/10); on pearOS the file is written.  Cause not found; the preferences calls of NSUserDefaults (`_CFXPreferences*`, `_CFPrefs*`) and the container variants (container ignored) are partly missing.
 * `CFNotificationCenter` is the old in-process one: Foundation's new `NSNotificationCenter` binds `_CFXNotification*` (11 functions) which are missing.
-* Other missing private interfaces are listed by `tests/parity` runs (CI artifact `parity-ours/ours/*.err`).  `NSPort`, `NSMachPort`, `NSOrderedSet`, `NSBlock`, `NSDateComponents`, `NSFileSecurity` classes (Apple's CF carries them) are not there.
+* Other missing private interfaces are listed by `tests/parity` runs (CI artifact `parity-ours/ours/*.err`).  Some classes that Apple's CF carries (the compiler's constant classes, NSSharedKeySet) lack their methods.
 * Values that differ by data only: 7 Unicode character-set counts (Unicode version), time zone abbreviation (`EET` against `GMT+2`), `CFNumberGetValue` lossy conversions (65536 to SInt8 answers true on the Mac), an empty array is not a shared object.
 * Not tested here: the Mac VM (locked by another run, 5 GB free; the macOS runner is the reference), arm64, macOS 26 (the runner is macOS 15).
 
