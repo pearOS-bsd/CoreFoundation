@@ -66,6 +66,8 @@ jobs:
           codesign -f -s - fw/CoreFoundation.framework/Versions/A/CoreFoundation
           sh tests/parity/run.sh run bin ours "$PWD/fw"
           sh tests/parity/run.sh compare apple ours | tee compare.txt
+          # the lines that differ, so they can be read from the log
+          for f in apple/*.out; do n=${f#apple/}; echo "=== $n"; diff "$f" "ours/$n" | head -60; done
       # the notification centres against the Mac's notifyd and distnoted: every line must be the same
       - name: Notification centres
         if: always()
