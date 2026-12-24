@@ -302,13 +302,13 @@ EXPORT CFTypeRef _CFVolumeObserverCreate(CFAllocatorRef allocator, unsigned long
 }
 
 EXPORT void _CFVolumeObserverInvalidate(CFTypeRef observer) {
-    struct observer *o = take((struct __CFVolumeObserver *)observer);
+    struct observer *o = observer ? take((struct __CFVolumeObserver *)observer) : NULL;	// Create answers NULL without DiskArbitration
     if (o) destroy(o);
 }
 
 EXPORT void _CFVolumeObserverInvalidateWithCompletionHandler(CFTypeRef observer, void (^done)(void)) {
     struct __CFVolumeObserver *v = (struct __CFVolumeObserver *)observer;
-    if (!v->o) return;
+    if (!v || !v->o) return;
     struct observer *o = take(v);
     if (!o) {
         if (done) done();
