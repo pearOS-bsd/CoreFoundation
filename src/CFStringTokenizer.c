@@ -215,3 +215,17 @@ CFStringRef CFStringTokenizerCopyBestStringLanguage(CFStringRef string, CFRange 
     }
     return NULL;
 }
+
+// pearOS: what the tokenizer was made of (the string is the range it works on; *location is where that starts in the caller's string)
+__attribute__((visibility("hidden"))) CFStringRef __CFPearTokenizerCopyString(CFStringTokenizerRef tokenizer, CFIndex *location, CFOptionFlags *options, CFLocaleRef *locale) {
+    struct __CFStringTokenizer *t = (struct __CFStringTokenizer *)tokenizer;
+    if (!t || !t->_buffer) return NULL;
+    *location = t->_rangeLocation;
+    *options = t->_options;
+    if (locale) {
+        CFStringRef identifier = t->_locale[0] ? CFStringCreateWithCString(NULL, t->_locale, kCFStringEncodingUTF8) : NULL;
+        *locale = identifier ? CFLocaleCreate(NULL, identifier) : NULL;
+        if (identifier) CFRelease(identifier);
+    }
+    return CFStringCreateWithCharacters(NULL, (const UniChar *)t->_buffer, t->_rangeLength);
+}

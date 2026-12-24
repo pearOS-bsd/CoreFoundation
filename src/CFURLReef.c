@@ -24,13 +24,22 @@ static SEL getResourceValueSelector;
 static SEL setResourceValueSelector;
 static SEL reachableSelector;
 
+// pearOS: the values are NSURL's (Foundation); in a program without it there are none (not an exception for a message nobody answers)
+static Boolean answers(CFURLRef url) {
+    if (!getResourceValueSelector) getResourceValueSelector = sel_registerName("getResourceValue:forKey:error:");
+    return url && class_respondsToSelector(object_getClass(OBJ(url)), getResourceValueSelector);
+}
+
 static CFErrorRef retainedError(id error) {
     return error ? (CFErrorRef)CFRetain(CFOBJ(error)) : NULL;
 }
 
 Boolean CFURLCopyResourcePropertyForKey(CFURLRef url, CFStringRef key, void *propertyValueTypeRefPtr, CFErrorRef *error) {
     id value = nil, err = nil;
-    if (!getResourceValueSelector) getResourceValueSelector = sel_registerName("getResourceValue:forKey:error:");
+    if (!answers(url)) {
+        if (error) *error = NULL;
+        return false;
+    }
     BOOL ok = ((BOOL (*)(id, SEL, id *, id, id *))objc_msgSend)(OBJ(url), getResourceValueSelector, &value, OBJ(key), &err);
     if (!ok) {
         if (error) *error = retainedError(err);
@@ -46,7 +55,7 @@ CFDictionaryRef CFURLCopyResourcePropertiesForKeys(CFURLRef url, CFArrayRef keys
     for (CFIndex i = 0; i < count; i++) {
         CFStringRef key = (CFStringRef)CFArrayGetValueAtIndex(keys, i);
         id value = nil, err = nil;
-        if (!getResourceValueSelector) getResourceValueSelector = sel_registerName("getResourceValue:forKey:error:");
+        if (!answers(url)) break;
         BOOL ok = ((BOOL (*)(id, SEL, id *, id, id *))objc_msgSend)(OBJ(url), getResourceValueSelector, &value, OBJ(key), &err);
         if (!ok) {
             if (error) *error = retainedError(err);

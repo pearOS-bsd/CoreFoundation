@@ -8,9 +8,15 @@
  
  /*	CFMachPort.c
  	Copyright (c) 1998-2014, Apple Inc. All rights reserved.
-@@ -81,28 +82,28 @@
+@@ -80,29 +81,34 @@
+ /* Bit 2 in the base reserved bits is used for has-send-ref state */
  /* Bit 3 in the base reserved bits is used for has-send-ref2 state */
  
++// pearOS: src/CFPearMachPortRecords.c (rights an NSMachPort shares with the port)
++extern void __CFPearMachPortRecordIntent(mach_port_t);
++extern void __CFPearMachPortRecordSourceInvalidated(mach_port_t);
++extern void __CFPearMachPortRecordDeallocation(mach_port_t, Boolean, Boolean);
++
  CF_INLINE Boolean __CFMachPortHasReceive(CFMachPortRef mp) {
 -    return (Boolean)__CFBitfieldGetValue(((const CFRuntimeBase *)mp)->_cfinfo[CF_INFO_BITS], 1, 1);
 +    return (Boolean)__CFRuntimeGetValue(mp, 1, 1);
@@ -43,7 +49,31 @@
  }
  */
  CF_INLINE Boolean __CFMachPortIsValid(CFMachPortRef mp) {
-@@ -290,7 +291,7 @@
+@@ -181,6 +187,7 @@
+         mp->_state = kCFMachPortStateInvalidating;
+         OSMemoryBarrier();
+         if (mp->_dsrc) {
++            __CFPearMachPortRecordIntent(mp->_port);
+             dispatch_source_cancel(mp->_dsrc);
+             mp->_dsrc = NULL;
+         }
+@@ -204,6 +211,7 @@
+                 dispatch_semaphore_wait(sem1, DISPATCH_TIME_FOREVER);
+                 // immediate release is only safe if dispatch_semaphore_signal() does not touch the semaphore after doing the signal bit
+                 dispatch_release(sem1);
++                __CFPearMachPortRecordDeallocation(port, false, false);	// what an NSMachPort asked to give up
+             }
+ 
+             // MUST deallocate the send right FIRST if necessary,
+@@ -256,6 +264,7 @@
+                 mp->_state = kCFMachPortStateInvalidating;
+                 OSMemoryBarrier();
+                 if (mp->_dsrc) {
++                    __CFPearMachPortRecordIntent(mp->_port);
+                     dispatch_source_cancel(mp->_dsrc);
+                     mp->_dsrc = NULL;
+                 }
+@@ -290,7 +299,7 @@
  
  static CFTypeID __kCFMachPortTypeID = _kCFRuntimeNotATypeID;
  
@@ -52,7 +82,7 @@
      0,
      "CFMachPort",
      NULL,      // init
-@@ -303,9 +304,7 @@
+@@ -303,9 +312,7 @@
  };
  
  CFTypeID CFMachPortGetTypeID(void) {
@@ -63,3 +93,20 @@
  }
  
  /* Note: any receive or send rights that the port contains coming in will
+@@ -405,7 +412,7 @@
+ 	    if (theSource) {
+                 dispatch_semaphore_t sem = dispatch_semaphore_create(0);
+                 dispatch_retain(sem);
+-                dispatch_source_set_cancel_handler(theSource, ^{ dispatch_semaphore_signal(sem); dispatch_release(sem); dispatch_release(theSource); });
++                dispatch_source_set_cancel_handler(theSource, ^{ __CFPearMachPortRecordSourceInvalidated(port); dispatch_semaphore_signal(sem); dispatch_release(sem); dispatch_release(theSource); });
+                 dispatch_source_set_event_handler(theSource, ^{ __CFMachPortChecker(false); });
+                 memory->_dsrc_sem = sem;
+                 memory->_dsrc = theSource;
+@@ -478,6 +485,7 @@
+         }
+ #endif        
+         if (mp->_dsrc) {
++            __CFPearMachPortRecordIntent(mp->_port);
+             dispatch_source_cancel(mp->_dsrc);
+             mp->_dsrc = NULL;
+         }

@@ -465,6 +465,8 @@ __attribute__((used, noinline)) static void *reefBlockForwarding(struct ReefFram
         "cmpq $0, 0x38(%rsp)\n je 2f\n fldt 0x100(%rsp)\n" \
         "2:\n movq %rbp, %rsp\n popq %rbp\n retq\n")
 
+// pearOS: __CF_forwarding_prep_0 is the name Foundation compares a method with, to see that it only forwards
+__asm__(".globl __CF_forwarding_prep_0\n.set __CF_forwarding_prep_0, _reefForwardingEntry\n");
 REEF_ENTRY(reefForwardingEntry, _reefForwarding, 0);
 REEF_ENTRY(reefForwardingEntryStret, _reefForwarding, 1);
 REEF_ENTRY(reefBlockForwardingEntry, _reefBlockForwarding, 0);
