@@ -11,8 +11,11 @@ extern CFURLRef _CFURLCopyLogicalURLOfPromiseAtURL(CFURLRef, CFErrorRef *);
 extern void _CFURLAttachSecurityScopeToFileURL(CFURLRef, CFDataRef);
 extern CFDataRef _CFURLCopySecurityScopeFromFileURL(CFURLRef);
 extern CFURLRef _CFURLCreateWithFileSystemPathCachingResourcePropertiesForKeys(CFAllocatorRef, CFStringRef posixPath, CFArrayRef keys, CFErrorRef *);
-extern CFOptionFlags CFRunLoopGetRunOptions(void);
-extern void __CFRunLoopSetOptionsReason(CFOptionFlags, CFStringRef);
+/* newer than the SDK of the CI machines: looked up */
+static CFOptionFlags (*getRunOptions)(void);
+static void (*setOptionsReason)(CFOptionFlags, CFStringRef);
+static CFOptionFlags noOptions(void) { return 0; }
+static void noReason(CFOptionFlags o, CFStringRef r) {}
 extern Boolean CFServiceControllerCanConnect(CFStringRef);
 
 #define URL(s) CFURLCreateWithString(NULL, CFSTR(s), NULL)
@@ -24,15 +27,17 @@ static void url(const char *key, CFURLRef u)
 
 static void runloop_timer(CFRunLoopTimerRef t, void *info)
 {
-	out("options in a run", "%lx", (long)CFRunLoopGetRunOptions());
-	__CFRunLoopSetOptionsReason(0x40, CFSTR("test"));
-	out("options set in a run", "%lx", (long)CFRunLoopGetRunOptions());
+	out("options in a run", "%lx", (long)getRunOptions());
+	setOptionsReason(0x40, CFSTR("test"));
+	out("options set in a run", "%lx", (long)getRunOptions());
 	CFRunLoopStop(CFRunLoopGetCurrent());
 }
 
 int main(void)
 {
 	start();
+	getRunOptions = dlsym(RTLD_DEFAULT, "CFRunLoopGetRunOptions") ?: (void *)noOptions;
+	setOptionsReason = dlsym(RTLD_DEFAULT, "__CFRunLoopSetOptionsReason") ?: (void *)noReason;
 	CFURLRef a = URL("file:///tmp/cfp-logical"), b = URL("file:///tmp/cfp-physical"), h = URL("http://example.com/x");
 	url("physical unset", _CFURLPromiseCopyPhysicalURL(a));
 	url("physical of http", _CFURLPromiseCopyPhysicalURL(h));
@@ -98,11 +103,11 @@ int main(void)
 	url("physical of the logical", _CFURLPromiseCopyPhysicalURL(_CFURLCopyLogicalURLOfPromiseAtURL(URL("file:///tmp/cfp-promise"), NULL)));
 	unlink("/tmp/cfp-promise");
 
-	out("options outside a run", "%lx", (long)CFRunLoopGetRunOptions());
+	out("options outside a run", "%lx", (long)getRunOptions());
 	CFRunLoopTimerRef t = CFRunLoopTimerCreate(NULL, CFAbsoluteTimeGetCurrent() + 0.05, 0, 0, 0, runloop_timer, NULL);
 	CFRunLoopAddTimer(CFRunLoopGetCurrent(), t, kCFRunLoopDefaultMode);
 	CFRunLoopRunInMode(kCFRunLoopDefaultMode, 1, false);
-	out("options after the run", "%lx", (long)CFRunLoopGetRunOptions());
+	out("options after the run", "%lx", (long)getRunOptions());
 
 	out("can connect to nothing", "%d", CFServiceControllerCanConnect(CFSTR("com.pearos.cfp.none")));
 	out("done", "1");
