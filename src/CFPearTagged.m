@@ -43,7 +43,7 @@ static CFNumberRef heapNumber(id self) {
 - (id)retain { return self; }
 - (oneway void)release {}
 - (id)autorelease { return self; }
-- (unsigned long)retainCount { return ULONG_MAX; }
+- (unsigned long)retainCount { return LONG_MAX; }
 - (BOOL)allowsWeakReference { return 1; }
 - (BOOL)retainWeakReference { return 1; }
 - (BOOL)_tryRetain { return 1; }

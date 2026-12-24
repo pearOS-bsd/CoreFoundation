@@ -1,0 +1,11 @@
+# pearOS changes to CFAttributedString.c of CoreFoundation (swift-corelibs-foundation swift-6.0-RELEASE): the private mutability test of the Mac.
+# The patched file is a derived work: Apache License v2.0 with Runtime Library Exception.
+--- CFAttributedString.c
++++ CFAttributedString.c
+@@ -700,3 +700,6 @@
+ 
+ 
+ 
++
++// pearOS: a private interface Foundation imports (___CFAttributedStringMtbl)
++CF_EXPORT Boolean __CFAttributedStringMtbl(CFAttributedStringRef s) { return __CFAttributedStringIsMutable(s); }
