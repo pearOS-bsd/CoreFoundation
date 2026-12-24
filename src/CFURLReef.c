@@ -20,6 +20,8 @@ extern id objc_msgSend(id self, SEL op, ...);
 #define OBJ(x) ((id)(uintptr_t)(x))
 #define CFOBJ(x) ((CFTypeRef)(uintptr_t)(x))
 
+// pearOS: on the Mac paths these are src/CFPearURLResources.m (CoreServicesInternal, as Apple's)
+#ifndef CF_APPLE_PATHS
 static SEL getResourceValueSelector;
 static SEL setResourceValueSelector;
 static SEL reachableSelector;
@@ -202,6 +204,8 @@ Boolean CFURLWriteBookmarkDataToFile(CFDataRef bookmarkRef, CFURLRef fileURL, CF
 CFDataRef CFURLCreateBookmarkDataFromAliasRecord(CFAllocatorRef allocatorRef, CFDataRef aliasRecordDataRef) {
     return NULL;
 }
+
+#endif
 
 Boolean CFURLStartAccessingSecurityScopedResource(CFURLRef url) {
     return true;

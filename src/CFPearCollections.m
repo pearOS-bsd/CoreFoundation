@@ -172,6 +172,14 @@ static id *copies(id *list, unsigned long n, BOOL flag) {
     return self;
 }
 - (id)initWithObject:(id)o { return [self initWithObjects:&o count:1]; }
+// Foundation hands over a malloc'd buffer whose objects it has retained; the array keeps them, the buffer is freed
+- (id)_initByAdoptingBuffer:(id *)buffer count:(unsigned long)count size:(unsigned long)size {
+    (void)size;
+    id result = [self initWithObjects:buffer count:count];
+    for (unsigned long i = 0; i < count; i++) [buffer[i] release];
+    free(buffer);
+    return result;
+}
 - (id)initWithObjects:(id)first, ... {
     va_list args;
     va_start(args, first);
