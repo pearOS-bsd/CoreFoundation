@@ -2261,7 +2261,8 @@ __asm__(".section __DATA,__const\n"
 
 - (BOOL)isFileReferenceURL
 {
-    return NO;
+    id s = [self absoluteString];
+    return s && CFStringHasPrefix((CFStringRef)(const void *)s, CFSTR("file:///.file/id="));
 }
 
 - (id)copyWithZone:(struct _NSZone *)a0

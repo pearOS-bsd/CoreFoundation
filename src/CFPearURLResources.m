@@ -187,3 +187,11 @@ FORWARD(CFURLCreateBookmarkDataFromAliasRecord)
 - (id)filePathURL { return [(id)(void *)CFURLCreateFilePathURL(NULL, SELF, NULL) autorelease]; }
 - (id)fileReferenceURL { return [(id)(void *)CFURLCreateFileReferenceURL(NULL, SELF, NULL) autorelease]; }
 @end
+
+// LaunchServices asks the path of a URL, a string, for its file system representation (bookmark creation)
+__attribute__((objc_root_class)) @interface NSString @end
+@implementation NSString (PearPath)
+- (BOOL)getFileSystemRepresentation:(char *)buffer maxLength:(unsigned long)length {
+    return CFStringGetFileSystemRepresentation((CFStringRef)(const void *)self, buffer, (CFIndex)length);
+}
+@end
