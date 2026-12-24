@@ -34,8 +34,10 @@ What made the difference (all found by the parity runs): `__CFInitialize` was ne
   Not done: approval dialogs, sandbox extensions / security scope enforcement, pattern detection, universal clipboard, unique promise file names.
 * `src/CFPearURLPrivate.c`: URL promises, security scope (kept, not enforced), `_CFRunLoopGetRunOptions`, `CFServiceControllerCanConnect`;
   `_CFStringValidateFormat` accepts the same pairs as macOS (every pair of conversions measured).
-* Still stubs among what Foundation and AppKit import: 33 (bidi levels, `CFVolumeObserver`, the other `CFServiceController` calls, aliases /
-  bookmarks / file ids, predicate policy, `NSMessageBuilder`, forwarding prep, Mach port records, preference and bundle leftovers).
+* The 33 names Foundation and AppKit still imported as stubs are real (`CFPearBidi.c`, `CFPearUText.c`, `CFPearServices.c`,
+  `CFPearVolumeObserver.c`, `CFPearSPI3.c`, `CFPearPredicatePolicy.c` ...; `tests/parity/spi3.c`), 47 more in `CFPearSPI4.c`: stubs 303 -> 201.
+* `src/CFPearURLResources.m`: resource values and bookmarks of file URLs through CoreServicesInternal, with `NSURL`'s methods for them
+  (`tests/parity/urlres.m`).  Not done: file reference URLs, resolving a bookmark.
 
 ### Not done, with the reason (a name present is not behaviour)
 * **Tagged dates and Foundation's own collection classes**: on the Mac `CFArrayCreate` and friends give `__NSArrayI` ... and dates are tagged pointers, so `CFCopyDescription`/`%@` of them is Foundation's text (`(\n    x,\n ...)`), ours is CF's (`<CFArray ...>`).  9 lines of the tests.  Needs the native classes (the Foundation repository).

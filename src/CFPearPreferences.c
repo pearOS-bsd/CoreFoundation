@@ -90,6 +90,7 @@ struct source {
     uint32_t state;
     uint32_t *slot;
     Boolean observed;
+    int protectionClass;	// data protection class of the file; 0: none asked for
 };
 
 static pthread_mutex_t lock;
@@ -582,6 +583,7 @@ static void writeKeys(struct source *s, CFDictionaryRef set, CFArrayRef remove) 
         xpc_t m = message(s, 1);
         setString(m, "Key", (CFStringRef)keys[i]);
         xpc_dictionary_set_value(m, "Value", value);
+        if (s->protectionClass) xpc_dictionary_set_int64(m, "CFPreferencesFileProtectionClass", s->protectionClass);
         xpc_release(value);
         xpc_t reply = request(s, m);
         xpc_release(m);
@@ -892,6 +894,17 @@ EXPORT void _CFPreferencesFlushCachesForIdentifier(CFStringRef application, CFSt
     LOCK();
     CFStringRef domain = fixedDomain(application);
     for (struct source *s = sources; s; s = s->next) if (CFEqual(s->domain, domain)) s->slot = NULL;
+    UNLOCK();
+}
+
+// the class goes with every write of this domain (cfprefsd gives it to the file)
+EXPORT void _CFPreferencesSetFileProtectionClass(CFStringRef application, CFStringRef user, CFStringRef host, CFStringRef container, int protectionClass) {
+    if (!application || CFEqual(application, kCFPreferencesAnyApplication)) {
+        CFLog(kCFLogLevelError, CFSTR("Setting a file protection class for any application is not allowed"));
+        return;
+    }
+    LOCK();
+    source(application, user, host, container)->protectionClass = protectionClass;
     UNLOCK();
 }
 

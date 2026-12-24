@@ -1,0 +1,31 @@
+--- CFBundle_Strings.c
++++ CFBundle_Strings.c
+@@ -220,3 +220,28 @@
+ CF_EXPORT CFStringRef CFBundleCopyLocalizedStringForLocalization(CFBundleRef bundle, CFStringRef key, CFStringRef value, CFStringRef tableName, CFStringRef localizationName) {
+     return _CFBundleCopyLocalizedStringForLocalizationTableURLAndMarkdownOption(bundle, key, value, tableName, localizationName, false, NULL);
+ }
++
++// pearOS: _CFBundleSearchForLocalizedString, as CoreFoundation of macOS 26.7.2 (decompiled): which key of which string table read so far has this text
++struct __CFPearFound { CFStringRef value, table, *outKey, *outTable; Boolean found; };
++
++static void __CFPearSearchTable(const void *key, const void *value, void *context) {
++    struct __CFPearFound *f = context;
++    if (f->found || !CFEqual(value, f->value)) return;
++    if (f->outKey) *f->outKey = CFRetain(key);
++    if (f->outTable) *f->outTable = CFRetain(f->table);
++    f->found = true;
++}
++static void __CFPearSearchTables(const void *name, const void *table, void *context) {
++    struct __CFPearFound *f = context;
++    if (f->found) return;
++    f->table = name;
++    CFDictionaryApplyFunction(table, __CFPearSearchTable, f);
++}
++
++CF_EXPORT Boolean _CFBundleSearchForLocalizedString(CFBundleRef bundle, CFStringRef value, CFStringRef *outKey, CFStringRef *outTable) {
++    struct __CFPearFound f = {value, NULL, outKey, outTable, false};
++    __CFLock(&bundle->_lock);
++    if (bundle->_stringTable) CFDictionaryApplyFunction(bundle->_stringTable, __CFPearSearchTables, &f);
++    __CFUnlock(&bundle->_lock);
++    return f.found;
++}

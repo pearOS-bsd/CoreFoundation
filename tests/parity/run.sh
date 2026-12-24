@@ -5,13 +5,15 @@
 #   sh run.sh run BIN OUT [FWDIR]   run them; FWDIR holds our CoreFoundation.framework (DYLD_FRAMEWORK_PATH); without it: Apple's
 #   sh run.sh compare APPLE OURS    line-by-line comparison of two runs: per program, lines of Apple's output that ours repeats
 H="$(cd "$(dirname "$0")" && pwd)"
-TESTS="types strings plist collections dates url runloop bundle spi urlenum files encodings enc8 spi2 pasteboard urlspi"
+TESTS="types strings plist collections dates url runloop bundle spi urlenum files encodings enc8 spi2 pasteboard urlspi spi3 spi4 urlres"
 case "$1" in
 build)
 	mkdir -p "$2"
 	for t in $TESTS; do
+		[ -f "$H/$t.c" ] || continue
 		cc -arch x86_64 -mmacosx-version-min=12.0 -w -fblocks -o "$2/$t" "$H/$t.c" -framework CoreFoundation -licucore -lobjc || exit 1
 	done
+	cc -arch x86_64 -mmacosx-version-min=12.0 -w -fblocks -o "$2/urlres" "$H/urlres.m" -framework Foundation -framework CoreFoundation || exit 1
 	cc -arch x86_64 -mmacosx-version-min=12.0 -w -dynamiclib -fno-omit-frame-pointer -o "$2/crash.dylib" "$H/crash.c" || exit 1 ;;
 run)
 	mkdir -p "$3"
