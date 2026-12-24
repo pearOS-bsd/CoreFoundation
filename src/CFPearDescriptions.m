@@ -50,6 +50,8 @@ static id list(id collection, id locale, unsigned long level, CFStringRef open, 
     return AUTO(out);
 }
 
+id __CFPearListDescription(id collection, id locale, unsigned long level, CFStringRef open, CFStringRef close) { return list(collection, locale, level, open, close); }
+
 @implementation NSArray (PearDescription)
 - (id)description { return [self descriptionWithLocale:nil indent:0]; }
 - (id)descriptionWithLocale:(id)locale { return [self descriptionWithLocale:locale indent:0]; }

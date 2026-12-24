@@ -6,7 +6,7 @@
 // NSMachPort ...); without the class the Objective-C runtime stops the process at load ("Superclass of X ... is set to 0xbad4007").
 // Source of the shapes: the Objective-C metadata of Apple's CoreFoundation (names, superclass, instance variables in order, method names).
 // What is here: the classes with that layout, and the methods whose behaviour is certain.  NOT done (an unrecognized selector, never an invented
-// answer): the methods of NSOrderedSet / NSMutableOrderedSet (154), NSDateComponents (59), NSSharedKeySet (37), 
+// answer): the methods of NSSharedKeySet (37),
 // NSBlock performAfterDelay: / debugDescription, NSFileSecurity coding, NSConstantData / NSConstantDate (the compiler's constant objects),
 // __NSFastEnumerationEnumerator.  See docs development/COREFOUNDATION.md.
 #import <objc/NSObject.h>
@@ -25,13 +25,7 @@
 
 extern void *_Block_copy(const void *);
 
-__attribute__((visibility("default"))) @interface NSOrderedSet : NSObject @end
-@implementation NSOrderedSet @end
-__attribute__((visibility("default"))) @interface NSMutableOrderedSet : NSOrderedSet @end
-@implementation NSMutableOrderedSet @end
 
-__attribute__((visibility("default"))) @interface NSDateComponents : NSObject @end
-@implementation NSDateComponents @end
 
 __attribute__((visibility("default"))) @interface NSConstantData : NSData { @public unsigned long _length; const void *_bytes; } @end
 @implementation NSConstantData @end

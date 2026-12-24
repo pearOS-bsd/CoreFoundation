@@ -22,7 +22,10 @@ extern id objc_msgSend(id self, SEL op, ...);
 
 @class NSString, NSArray, NSSet, NSIndexSet, NSEnumerator;
 
-@interface NSObject
+// the isa ivar matters: clang folds the ivar offsets of a direct NSObject subclass at compile time
+@interface NSObject {
+    Class isa;
+}
 + (id)alloc;
 + (Class)class;
 - (id)init;

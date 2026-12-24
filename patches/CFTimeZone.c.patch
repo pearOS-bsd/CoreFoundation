@@ -2,7 +2,17 @@
 # The patched file is a derived work: Apache License v2.0 with Runtime Library Exception.
 --- CFTimeZone.c
 +++ CFTimeZone.c
-@@ -1551,9 +1551,10 @@
+@@ -691,7 +691,8 @@
+         }
+ 
+         // Timezone files moved in High Sierra(10.13)
+-        if (major == 10 && minor < 13) {
++        // 10.13 moved them; a system without that folder (pearOS) keeps them in /usr/share
++        if ((major == 10 && minor < 13) || access(MACOS_TZDIR2 "zone.tab", R_OK) != 0) {
+             // older versions
+             __tzZoneInfo = CFSTR(MACOS_TZDIR1);
+             __tzDir = MACOS_TZDIR1 "zone.tab";
+@@ -1551,9 +1552,10 @@
      CFStringRef result;
      CFIndex idx;
      __CFGenericValidateType(tz, CFTimeZoneGetTypeID());
@@ -15,7 +25,7 @@
      if (ucal == NULL) {
        return NULL;
      }
-@@ -1562,10 +1563,11 @@
+@@ -1562,10 +1564,11 @@
      UCalendarDisplayNameType nameType = ucal_inDaylightTime(ucal, &status) ? UCAL_SHORT_DST : UCAL_SHORT_STANDARD;
      UChar buffer[64];
      int32_t length;
