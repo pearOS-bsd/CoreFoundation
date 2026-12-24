@@ -6,7 +6,7 @@
 // NSMachPort ...); without the class the Objective-C runtime stops the process at load ("Superclass of X ... is set to 0xbad4007").
 // Source of the shapes: the Objective-C metadata of Apple's CoreFoundation (names, superclass, instance variables in order, method names).
 // What is here: the classes with that layout, and the methods whose behaviour is certain.  NOT done (an unrecognized selector, never an invented
-// answer): the methods of NSOrderedSet / NSMutableOrderedSet (154), NSDateComponents (59), NSSharedKeySet (37), the tagged pointer strings,
+// answer): the methods of NSOrderedSet / NSMutableOrderedSet (154), NSDateComponents (59), NSSharedKeySet (37), 
 // NSBlock performAfterDelay: / debugDescription, NSFileSecurity coding, NSConstantData / NSConstantDate (the compiler's constant objects),
 // __NSFastEnumerationEnumerator.  See docs development/COREFOUNDATION.md.
 #import <objc/NSObject.h>
@@ -51,15 +51,6 @@ __attribute__((visibility("default"))) @interface __NSFastEnumerationEnumerator 
     struct { unsigned long state; id *itemsPtr; unsigned long *mutationsPtr; unsigned long extra[5]; } _state;
 } @end
 @implementation __NSFastEnumerationEnumerator @end
-
-__attribute__((visibility("default"))) @interface NSTaggedPointerString : NSObject @end
-// Apple: calls __CFStringInitializeTaggedStrings (registers the tagged pointer class with the runtime).  Ours makes no tagged strings
-// (_CFStringCreateTaggedPointerString is a stub that answers NULL, so Foundation falls back to heap strings): nothing to register yet.
-@implementation NSTaggedPointerString
-+ (void)_setAsTaggedStringClass { }
-@end
-__attribute__((visibility("default"))) @interface NSIndirectTaggedPointerString : NSString @end
-@implementation NSIndirectTaggedPointerString @end
 
 __attribute__((visibility("default"))) @interface NSFileSecurity : NSObject @end
 @implementation NSFileSecurity @end

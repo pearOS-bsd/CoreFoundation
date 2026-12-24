@@ -2,18 +2,21 @@
 # The patched file is a derived work: Apache License v2.0 with Runtime Library Exception.
 # Replace and append take the characters of a foreign (Objective-C) string through its methods.
 # So do CFStringGetCString and CFStringGetBytes.
+# Tagged pointer strings come out of the immutable creation funnel; private string calls of Foundation at the end.
 --- CFString.c
 +++ CFString.c
-@@ -60,6 +60,8 @@
+@@ -60,6 +60,10 @@
  
  #define USE_STRING_ROM 0
  
++extern CFStringRef _CFStringCreateTaggedPointerString(const uint8_t *bytes, CFIndex numBytes);	// src/CFPearTaggedString.m
++
 +CFStringRef __CFPearNativeString(CFStringRef str);	// below, for foreign strings
 +
  
  #ifndef INSTRUMENT_SHARED_STRINGS
  #define INSTRUMENT_SHARED_STRINGS 0
-@@ -476,6 +478,8 @@
+@@ -476,6 +480,8 @@
  /* ??? Is returning length when no other answer is available the right thing?
     !!! All of the (length > (LONG_MAX / N)) type checks are to avoid wrap-around and eventual malloc overflow in the client
  */
@@ -22,7 +25,7 @@
  CFIndex CFStringGetMaximumSizeForEncoding(CFIndex length, CFStringEncoding encoding) {
      if (encoding == kCFStringEncodingUTF8) {
              return (length > (LONG_MAX / 3)) ? kCFNotFound : (length * 3);
-@@ -499,7 +503,7 @@
+@@ -499,7 +505,7 @@
              return length / sizeof(uint8_t);
  
          default:
@@ -31,15 +34,57 @@
      }
  }
  
-@@ -1794,6 +1798,7 @@
+@@ -1331,6 +1337,27 @@
+ 
+     // At this point, contentsDeallocator is either same as alloc, or kCFAllocatorNull, or something else, but not NULL
+ 
++    // pearOS: a short ASCII string of the system allocator is a tagged pointer (src/CFPearTaggedString.m)
++    if (!possiblyExternalFormat && numBytes > 0 && _CFAllocatorIsSystemDefault(alloc)) {
++        uint8_t ascii[12];
++        CFIndex skip = hasLengthByte ? 1 : 0, n = numBytes - skip, i = 0;
++        if (encoding == kCFStringEncodingUnicode) {
++            const UniChar *u = (const UniChar *)bytes;
++            n = numBytes / sizeof(UniChar);
++            if (tryToReduceUnicode && !hasLengthByte && n <= 11) for (; i < n && u[i] < 0x80; i++) ascii[i] = (uint8_t)u[i];
++        } else if ((encoding == kCFStringEncodingASCII || encoding == kCFStringEncodingUTF8 || encoding == kCFStringEncodingMacRoman || encoding == kCFStringEncodingISOLatin1) && n <= 11) {
++            const uint8_t *b = (const uint8_t *)bytes + skip;
++            for (; i < n && b[i] < 0x80; i++) ascii[i] = b[i];
++        }
++        if (i == n && n > 0) {
++            CFStringRef tagged = _CFStringCreateTaggedPointerString(ascii, n);
++            if (tagged) {
++                if (noCopy && contentsDeallocator != kCFAllocatorNull) CFAllocatorDeallocate(contentsDeallocator, (void *)bytes);
++                return tagged;
++            }
++        }
++    }
++
+     vBuf.shouldFreeChars = false;	// We use this to remember to free the buffer possibly allocated by decode
+ 
+     // Record whether we're starting out with an ASCII-superset string, because we need to know this later for the string ROM; this may get changed later if we successfully convert down from Unicode.  We only record this once because __CFCanUseEightBitCFStringForBytes() can be expensive.
+@@ -1725,6 +1752,12 @@
+     CF_SWIFT_FUNCDISPATCHV(_kCFRuntimeIDCFString, CFStringRef, (CFSwiftRef)str, NSString._createSubstringWithRange, range);
+ //      CF_OBJC_FUNCDISPATCHV(_kCFRuntimeIDCFString, CFStringRef , (NSString *)str, _createSubstringWithRange:NSMakeRange(range.location, range.length));
+ 
++    if (CF_IS_OBJC(_kCFRuntimeIDCFString, str)) {   // pearOS: tagged and other foreign strings
++        CFStringRef native = __CFPearNativeString(str);
++        CFStringRef sub = CFStringCreateWithSubstring(alloc, native, range);
++        CFRelease(native);
++        return sub;
++    }
+     __CFAssertIsString(str);
+     __CFAssertRangeIsInStringBounds(str, range.location, range.length);
+ 
+@@ -1794,6 +1827,8 @@
  CFStringRef CFStringCreateCopy(CFAllocatorRef alloc, CFStringRef str) {
      CF_SWIFT_FUNCDISPATCHV(_kCFRuntimeIDCFString, CFStringRef, (CFSwiftRef)str, NSString.copy);
  //  CF_OBJC_FUNCDISPATCHV(_kCFRuntimeIDCFString, CFStringRef, (NSString *)str, copy);
++    if ((uintptr_t)str & 1) return str;
 +    if (CF_IS_OBJC(_kCFRuntimeIDCFString, str)) return __CFPearNativeString(str);
  
      return _CFNonObjCStringCreateCopy(alloc, str);
  }
-@@ -1996,6 +2001,15 @@
+@@ -1996,6 +2031,15 @@
  CF_INLINE void __CFStringReplace(CFMutableStringRef str, CFRange range, CFStringRef replacement) {
      CFStringRef copy = NULL;
      if (replacement == str) copy = replacement = (CFStringRef)CFStringCreateCopy(kCFAllocatorSystemDefault, replacement);   // Very special and hopefully rare case
@@ -55,7 +100,7 @@
      CFIndex replacementLength = CFStringGetLength(replacement);
  
      __CFStringChangeSize(str, range, replacementLength, (replacementLength > 0) && CFStrIsUnicode(replacement));
-@@ -2181,6 +2195,12 @@
+@@ -2181,6 +2225,12 @@
          return __CFSwiftBridge.NSString.__getBytes(str, encoding, range, buffer, maxBufLen, usedBufLen);
      }
  #endif
@@ -68,7 +113,7 @@
      __CFAssertIsNotNegative(maxBufLen);
      
      {
-@@ -2304,6 +2324,17 @@
+@@ -2304,6 +2354,18 @@
      return true;
  }
                                     
@@ -78,7 +123,8 @@
 +    CFIndex n = CFStringGetLength(str);
 +    UniChar *characters = (UniChar *)malloc((n ? n : 1) * sizeof(UniChar));
 +    CFStringGetCharacters(str, CFRangeMake(0, n), characters);
-+    CFStringRef copy = CFStringCreateWithCharacters(kCFAllocatorSystemDefault, characters, n);
++    CFMutableStringRef copy = CFStringCreateMutable(kCFAllocatorSystemDefault, 0);
++    CFStringAppendCharacters(copy, characters, n);
 +    free(characters);
 +    return copy;
 +}
@@ -86,7 +132,7 @@
  Boolean CFStringGetCString(CFStringRef str, char *buffer, CFIndex bufferSize, CFStringEncoding encoding) {
      const uint8_t *contents;
      CFIndex len;
-@@ -2311,7 +2342,12 @@
+@@ -2311,7 +2373,12 @@
      __CFAssertIsNotNegative(bufferSize);
      if (bufferSize < 1) return false;
      CF_SWIFT_FUNCDISPATCHV(_kCFRuntimeIDCFString, Boolean, (CFSwiftRef)str, NSString._getCString, buffer, bufferSize - 1, encoding);
@@ -100,3 +146,52 @@
  
      __CFAssertIsString(str);
  
+@@ -7935,3 +8002,48 @@
+ #undef HANGUL_VCOUNT
+ #undef HANGUL_TCOUNT
+ #undef HANGUL_NCOUNT
++
++// pearOS: private interfaces that Foundation imports and that need the inside of a string
++CF_EXPORT Boolean __CFStringIsCF(CFStringRef str, Boolean *isMutable, CFIndex *length, Boolean *isEightBit, Boolean *isConstant) {
++    if ((uintptr_t)str & 1) { *isConstant = false; return false; }
++    void *isa = *(void **)str;
++    *isConstant = isa == (void *)__CFConstantStringClassReference;
++    if (CF_IS_OBJC(_kCFRuntimeIDCFString, str)) return false;
++    *isMutable = __CFStrIsMutable(str) != 0;
++    *length = __CFStrLength(str);
++    *isEightBit = !__CFStrIsUnicode(str);
++    return true;
++}
++
++CF_EXPORT CFIndex _CFNonObjCStringGetBytes(CFStringRef str, CFRange range, CFStringEncoding encoding, uint8_t lossByte, Boolean external, uint8_t *buffer, CFIndex max, CFIndex *used) {
++    CFIndex u = 0;
++    CFStringGetBytes(str, range, encoding, lossByte, external, buffer, max, &u);
++    if (used) *used = u;
++    return u;	// Apple answers the number of bytes here
++}
++
++CF_EXPORT const char *_CFStringGetCStringPtrWithOptions(CFStringRef str, CFStringEncoding encoding, Boolean requiresNullTermination, int options) {
++    if (options != 0 && ((uintptr_t)str & 1)) return NULL;
++    return _CFStringGetCStringPtrInternal(str, encoding, false, requiresNullTermination);
++}
++
++CF_EXPORT CFStringRef _CFStringCreateWithNullTerminatedBytesNoCopy(CFAllocatorRef alloc, const uint8_t *bytes, CFIndex numBytes, CFStringEncoding encoding, Boolean external, CFAllocatorRef deallocator) {
++    return __CFStringCreateImmutableFunnel3(alloc, bytes, numBytes, encoding, external, false, false, true, true, deallocator, 0);
++}
++
++// `format` may use the specifiers of `expected`, or fewer
++CF_EXPORT Boolean _CFStringValidateFormat(CFStringRef format, CFStringRef expected, CFErrorRef *error) {
++    return __CFStringValidateFormat(expected, format, 0, error) >= 0;
++}
++
++CF_EXPORT Boolean _CFStringAppendValidatedFormatAndArguments(CFMutableStringRef output, CFDictionaryRef options, CFDictionaryRef stringsDict, CFStringRef expected, CFStringRef format, va_list args, CFErrorRef *error) {
++    return __CFStringAppendFormatCore(output, NULL, NULL, options, stringsDict, expected, format, 0, NULL, 0, args, NULL, error);
++}
++
++CF_EXPORT CFStringRef _CFStringCreateStringWithValidatedFormatAuxWithDesc(CFAllocatorRef alloc, CFStringRef (*copyDesc)(void *, const void *), CFStringRef (*contextDesc)(void *, const void *, const void *, bool, bool *), CFDictionaryRef options, CFDictionaryRef stringsDict, CFStringRef expected, CFStringRef format, va_list args, CFErrorRef *error) {
++    CFMutableStringRef output = CFStringCreateMutable(kCFAllocatorSystemDefault, 0);
++    CFStringRef result = NULL;
++    if (__CFStringAppendFormatCore(output, copyDesc, contextDesc, options, stringsDict, expected, format, 0, NULL, 0, args, NULL, error)) result = CFStringCreateCopy(alloc, output);
++    CFRelease(output);
++    return result;
++}

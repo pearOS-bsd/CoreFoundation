@@ -125,15 +125,16 @@
      __CFGenericAssertIsCF(cf);
      _CFRelease(cf);
  }
-@@ -883,6 +898,7 @@
+@@ -883,6 +898,8 @@
  
  CFIndex CFGetRetainCount(CFTypeRef cf) {
      if (NULL == cf) { CRSetCrashLogMessage("*** CFGetRetainCount() called with NULL ***"); HALT; }
 +    CFTYPE_OBJC_FUNCDISPATCH0(CFIndex, cf, retainCount);
++    if ((uintptr_t)cf & 1) return LONG_MAX;   // pearOS: a tagged pointer is not counted
      __CFInfoType info = atomic_load(&(((CFRuntimeBase *)cf)->_cfinfoa));
      if (info & RC_CUSTOM_RC_BIT) { // custom ref counting for object
          CFTypeID typeID = __CFTypeIDFromInfo(info);
-@@ -975,6 +991,7 @@
+@@ -975,6 +992,7 @@
  // definition: produces a normally non-NULL debugging description of the object
  CFStringRef CFCopyDescription(CFTypeRef cf) {
      if (NULL == cf) return NULL;
@@ -141,7 +142,7 @@
      // CFTYPE_OBJC_FUNCDISPATCH0(CFStringRef, cf, _copyDescription);  // XXX returns 0 refcounted item under GC
      __CFGenericAssertIsCF(cf);
      if (NULL != __CFRuntimeClassTable[__CFGenericTypeID_inline(cf)]->copyDebugDesc) {
-@@ -987,6 +1004,10 @@
+@@ -987,6 +1005,10 @@
  // Definition: if type produces a formatting description, return that string, otherwise NULL
  CF_PRIVATE CFStringRef __CFCopyFormattingDescription(CFTypeRef cf, CFDictionaryRef formatOptions) {
      if (NULL == cf) return NULL;
@@ -152,7 +153,7 @@
      __CFGenericAssertIsCF(cf);
      if (NULL != __CFRuntimeClassTable[__CFGenericTypeID_inline(cf)]->copyFormattingDesc) {
  	return __CFRuntimeClassTable[__CFGenericTypeID_inline(cf)]->copyFormattingDesc(cf, formatOptions);
-@@ -998,6 +1019,7 @@
+@@ -998,6 +1020,7 @@
  
  CFAllocatorRef CFGetAllocator(CFTypeRef cf) {
      if (NULL == cf) return kCFAllocatorSystemDefault;
@@ -160,7 +161,7 @@
      if (_kCFRuntimeIDCFAllocator == __CFGenericTypeID_inline(cf)) {
  	return __CFAllocatorGetAllocator(cf);
      }
-@@ -1156,7 +1178,10 @@
+@@ -1156,7 +1179,10 @@
  
  
  
@@ -172,7 +173,7 @@
  static void __CFInitialize(void) __attribute__ ((constructor));
  #endif
  #if TARGET_OS_WIN32
-@@ -1165,19 +1190,14 @@
+@@ -1165,19 +1191,14 @@
  
  CF_PRIVATE os_unfair_recursive_lock CFPlugInGlobalDataLock;
  
