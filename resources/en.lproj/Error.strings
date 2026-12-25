@@ -1,0 +1,10 @@
+/* The texts CFError looks up in this table (CFError.c); the keys are the ones written there.  SPDX-License-Identifier: BSD-2-Clause */
+"NSMachErrorDomain" = "Mach";
+"NSCoreFoundationErrorDomain" = "Core Foundation";
+"NSPOSIXErrorDomain" = "POSIX";
+"NSOSStatusErrorDomain" = "OSStatus";
+"NSCocoaErrorDomain" = "Cocoa";
+"%@ %@" = "%@ %@";
+"The operation couldn\\U2019t be completed. %@" = "The operation couldn’t be completed. %@";
+"The operation couldn\\U2019t be completed. (%@ error %ld - %@)" = "The operation couldn’t be completed. (%@ error %ld - %@)";
+"The operation couldn\\U2019t be completed. (%@ error %ld.)" = "The operation couldn’t be completed. (%@ error %ld.)";

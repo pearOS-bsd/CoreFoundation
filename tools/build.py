@@ -192,6 +192,8 @@ def main():
         make_upward(dylib, b"/System/Library/Frameworks/Foundation.framework/Versions/C/Foundation")
     undefined = subprocess.run([NM, "-u", "--format=just-symbols", dylib], capture_output=True, text=True, check=True).stdout.split()
     open(os.path.join(out, "undefined.txt"), "w").write("\n".join(sorted(undefined)) + "\n")
+    # the framework's Resources (Info.plist, the strings CFError shows): for the installer to put next to the binary
+    shutil.copytree(os.path.join(REPO, "resources"), os.path.join(out, "Resources"), dirs_exist_ok=True)
     ours = exports(dylib)
     print(f"linked: {dylib}: {len(ours)} exports, {len(undefined)} undefined")
     if apple:
