@@ -16,3 +16,14 @@
  static inline CFIndex __CFGetEncodingIndex(CFStringEncoding encoding) {
      const uint16_t *head = __CFKnownEncodingList;
      const uint16_t *tail = head + ((sizeof(__CFKnownEncodingList) / sizeof(*__CFKnownEncodingList)) - 1);
+@@ -815,6 +821,10 @@
+         case kCFStringEncodingUTF32LE: return "Unicode (UTF-32LE)"; break;
+         case kCFStringEncodingNonLossyASCII: return "Non-lossy ASCII"; break;
+         case kCFStringEncodingUTF7: return "Unicode (UTF-7)"; break;
++        // not in the database's list; macOS names them (tests/parity/encodings.c)
++        case 0x0029: return "Keyboard Symbols (Mac OS)"; break;
++        case 0x0631: return "Chinese (GBK)"; break;
++        case 0x0C01: return "Western (EBCDIC Latin Core)"; break;
+     }
+ 
+ #if TARGET_OS_OSX || TARGET_OS_LINUX || TARGET_OS_WIN32 || TARGET_OS_BSD
