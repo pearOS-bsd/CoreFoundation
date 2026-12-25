@@ -61,13 +61,48 @@ __attribute__((visibility("default"))) @interface NSBlock : NSObject @end
 @end
 
 // The runtime's block classes go under NSBlock, as Apple's ___CFMakeNSBlockClasses does at start (decompiled: class_setSuperclass for
-// classes that exist; -copy and -invoke of a block come from NSBlock then).
+// classes that exist, else the class is built in libclosure's array of that name; -copy and -invoke of a block come from NSBlock then).  In a
+// root with no shared cache none of them exists: the arrays are zero, and any message to a block crashed.
 extern Class class_setSuperclass(Class cls, Class superclass);
+extern Class objc_initializeClassPair(Class superclass, const char *name, Class cls, Class metacls);
+extern void objc_registerClassPair(Class cls);
+extern BOOL class_addMethod(Class cls, SEL name, void (*imp)(void), const char *types);
+extern void _Block_release(const void *);
+extern BOOL _Block_tryRetain(const void *), _Block_isDeallocating(const void *);
+extern void *_NSConcreteStackBlock[], *_NSConcreteMallocBlock[], *_NSConcreteAutoBlock[], *_NSConcreteFinalizingBlock[], *_NSConcreteGlobalBlock[], *_NSConcreteWeakBlockVariable[];
+
+// reference counting of blocks is libclosure's, not the runtime's: a heap block counts, the other kinds live as long as they live
+static id blockRetain(id self, SEL _cmd) { return (id)_Block_copy(self); }
+static void blockRelease(id self, SEL _cmd) { _Block_release(self); }
+static BOOL blockTryRetain(id self, SEL _cmd) { return _Block_tryRetain(self); }
+static BOOL blockDeallocating(id self, SEL _cmd) { return _Block_isDeallocating(self); }
+static id foreverRetain(id self, SEL _cmd) { return self; }
+static void foreverRelease(id self, SEL _cmd) {}
+static BOOL foreverTryRetain(id self, SEL _cmd) { return 1; }
+static BOOL foreverDeallocating(id self, SEL _cmd) { return 0; }
+static unsigned long blockRetainCount(id self, SEL _cmd) { return 1; }
+
 __attribute__((constructor)) static void __CFPearMakeBlockClasses(void) {
-    static const char *const names[] = { "__NSStackBlock__", "__NSMallocBlock__", "__NSAutoBlock__", "__NSFinalizingBlock__", "__NSGlobalBlock__", "__NSBlockVariable__" };
-    for (unsigned i = 0; i < sizeof names / sizeof *names; i++) {
-        Class c = objc_lookUpClass(names[i]);
-        if (c && c != [NSBlock class]) class_setSuperclass(c, [NSBlock class]);
+    static void *meta[6][32];
+    static const struct { const char *name; void **isa; BOOL counted; } classes[6] = {
+        { "__NSStackBlock__", _NSConcreteStackBlock, 0 }, { "__NSMallocBlock__", _NSConcreteMallocBlock, 1 },
+        { "__NSAutoBlock__", _NSConcreteAutoBlock, 0 }, { "__NSFinalizingBlock__", _NSConcreteFinalizingBlock, 0 },
+        { "__NSGlobalBlock__", _NSConcreteGlobalBlock, 0 }, { "__NSBlockVariable__", _NSConcreteWeakBlockVariable, 0 } };
+    for (unsigned i = 0; i < 6; i++) {
+        Class c = objc_lookUpClass(classes[i].name);
+        if (c) {
+            if (c != [NSBlock class]) class_setSuperclass(c, [NSBlock class]);
+            continue;
+        }
+        c = objc_initializeClassPair([NSBlock class], classes[i].name, (Class)(void *)classes[i].isa, (Class)(void *)meta[i]);
+        if (!c) continue;
+        BOOL counted = classes[i].counted;
+        class_addMethod(c, sel_registerName("retain"), (void (*)(void))(counted ? blockRetain : foreverRetain), "@@:");
+        class_addMethod(c, sel_registerName("release"), (void (*)(void))(counted ? blockRelease : foreverRelease), "v@:");
+        class_addMethod(c, sel_registerName("retainCount"), (void (*)(void))blockRetainCount, "Q@:");
+        class_addMethod(c, sel_registerName("_tryRetain"), (void (*)(void))(counted ? blockTryRetain : foreverTryRetain), "B@:");
+        class_addMethod(c, sel_registerName("_isDeallocating"), (void (*)(void))(counted ? blockDeallocating : foreverDeallocating), "B@:");
+        objc_registerClassPair(c);
     }
 }
 
