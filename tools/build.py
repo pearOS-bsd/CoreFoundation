@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: BSD-2-Clause
 """Build CoreFoundation (Mach-O x86_64) from build.conf, with no Apple SDK and no Apple or third-party binary.
 
-    tools/build.py OUT [--compare APPLE_COREFOUNDATION] [--apple-branches [--work DIR]] [--sdk HEADERS]... [--cflag FLAG]... [--install-name PATH]
+    tools/build.py OUT [--compare APPLE_COREFOUNDATION] [--apple-branches [--work DIR]] [--sdk HEADERS]... [--cflag FLAG]... [--install-name PATH] [--needed DYLIB]... [--syslibroot ROOT]
 
 OUT/CoreFoundation is linked with -undefined dynamic_lookup (what it still needs is listed in OUT/undefined.txt). With
 --apple-branches the Linux switches of build.conf (-U__APPLE__ -D__linux__ -D__unix__) are left out, so the sources take
@@ -177,6 +177,11 @@ def main():
     # (against compat/tbd, which lists no symbol) and the load command is changed afterwards.
     upward = "-DPEAR_APPLE_FOUNDATION" in cflags
     needed = ["-needed_library", os.path.join(REPO, "compat", "tbd", "Foundation.tbd")] if upward else []
+    # --needed DYLIB (repeatable): load commands for what a root without the dyld cache must load with us (libSystem, libobjc, libicucore); without them the
+    # names are looked up flat and only what is already in the process answers
+    needed += [x for i, a in enumerate(sys.argv) if a == "--needed" for x in ("-needed_library", sys.argv[i + 1])]
+    if "--syslibroot" in sys.argv:	# where libSystem.B's re-exported libraries are found
+        needed += ["-syslibroot", sys.argv[sys.argv.index("--syslibroot") + 1]]
     r = subprocess.run([LD, "-arch", "x86_64", *needed, "-platform_version", "macos", c.get("minos", "11.0"), c.get("minos", "11.0"), "-dylib",
                         "-install_name", sys.argv[sys.argv.index("--install-name") + 1] if "--install-name" in sys.argv else c["id"], "-current_version", c["version"], "-compatibility_version", c["compat"],
                         "-undefined", "dynamic_lookup", "-o", dylib, *objects], capture_output=True, text=True)

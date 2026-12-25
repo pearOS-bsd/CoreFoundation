@@ -60,6 +60,8 @@ What made the difference (all found by the parity runs): `__CFInitialize` was ne
     sh tests/parity/run.sh run bin apple              # with Apple's CoreFoundation
     sh tests/parity/run.sh run bin ours /path/fw      # with ours: fw/CoreFoundation.framework (DYLD_FRAMEWORK_PATH); also on pearOS with binaries built on the Mac
     sh tests/parity/run.sh compare apple ours
+For a root without the dyld cache the load commands must name what CF calls: `--apple-branches --install-name /System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation --syslibroot ROOT --needed ROOT/usr/lib/libSystem.B.dylib --needed ROOT/usr/lib/libobjc.A.dylib --needed ROOT/usr/lib/libicucore.A.dylib`.
+
 CI `parity` does all of it (builds ours on FreeBSD against the open header tree, runs both on a macOS runner, prints crash reports).  `CF_WARN_IMPLICIT=1 python3 tools/build.py ...` lists calls without a declaration (a pointer result would be cut to an int).
 
 ## Upstream sources (starting point)
