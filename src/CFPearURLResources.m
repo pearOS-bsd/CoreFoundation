@@ -141,6 +141,216 @@ EXPORT Boolean CFURLResourceIsReachable(CFURLRef url, CFErrorRef *error) {
     return false;
 }
 
+// ---------------------------------------------------------------- flags, caches and promised items (the private calls)
+
+// a false answer of CoreServicesInternal carries an error; a URL that is no file URL has nothing
+#define FLAGS(name, theirs) \
+    EXPORT Boolean name(CFURLRef url, unsigned long long mask, unsigned long long *flags, CFErrorRef *error) { \
+        if (!fileURL(url)) { \
+            *flags = 0; \
+            return true; \
+        } \
+        typedef Boolean (*Get)(CFURLRef, unsigned long long, unsigned long long *, void *, CFErrorRef *); \
+        CALL(theirs, Get); \
+        CFErrorRef made = NULL; \
+        if (call && call(url, mask, flags, __CFURLResourceInfoPtr(url), &made)) return true; \
+        hand(made, error); \
+        return false; \
+    }
+FLAGS(_CFURLGetResourcePropertyFlags, "_FSURLGetResourcePropertyFlags")
+FLAGS(_CFURLGetVolumePropertyFlags, "_FSURLGetVolumePropertyFlags")
+
+EXPORT Boolean _CFURLCopyResourcePropertyForKeyFromCache(CFURLRef url, CFStringRef key, void *value) {
+    if (!fileURL(url)) {
+        *(CFTypeRef *)value = NULL;
+        return true;
+    }
+    typedef Boolean (*Get)(CFURLRef, CFStringRef, void *, void *);
+    CALL("_FSURLCopyResourcePropertyForKeyFromCache", Get);
+    return call ? call(url, key, value, __CFURLResourceInfoPtr(url)) : false;
+}
+
+EXPORT Boolean _CFURLCacheResourcePropertiesForKeys(CFURLRef url, CFArrayRef keys, CFErrorRef *error) {
+    if (!fileURL(url)) return true;
+    typedef Boolean (*Cache)(CFURLRef, CFArrayRef, void *, CFErrorRef *);
+    CALL("_FSURLCacheResourcePropertiesForKeys", Cache);
+    CFErrorRef made = NULL;
+    if (call && call(url, keys, __CFURLResourceInfoPtr(url), &made)) return true;
+    if (!made) return true;
+    hand(made, error);
+    return false;
+}
+
+extern Boolean _CFURLIsItemPromiseAtURL(CFURLRef);
+extern CFStringRef _CFURLCopyLogicalNameOfPromiseAtURL(CFURLRef, CFErrorRef *);
+extern CFDictionaryRef _CFURLCopyPropertiesOfPromiseAtURL(CFURLRef, CFErrorRef *);
+EXPORT Boolean _CFURLPromiseCopyResourcePropertyForKey(CFURLRef url, CFStringRef key, void *value, CFErrorRef *error) {
+    CFTypeRef result = NULL;
+    if (CFEqual(key, CFSTR("_NSURLPromiseLogicalNameKey")) || CFEqual(key, CFSTR("NSURLUbiquitousItemLogicalNameKey"))) {
+        if (_CFURLIsItemPromiseAtURL(url) && !(result = _CFURLCopyLogicalNameOfPromiseAtURL(url, error))) return false;
+    } else if (CFEqual(key, CFSTR("_NSURLPromisePropertiesKey")) || CFEqual(key, CFSTR("NSURLUbiquitousItemPromiseDictionaryKey"))) {
+        if (_CFURLIsItemPromiseAtURL(url) && !(result = _CFURLCopyPropertiesOfPromiseAtURL(url, error))) return false;
+    } else return false;
+    *(CFTypeRef *)value = result;
+    return true;
+}
+
+// ---------------------------------------------------------------- the folders a program may not take away
+
+// {relative to the home folder, path}: the table of CoreFoundation of macOS 26.7.2
+static const struct { char home; const char *path; } protectedPaths[] = {
+    {1, ""}, {1, "/Desktop"}, {1, "/Documents"}, {1, "/Downloads"}, {1, "/Library"}, {1, "/Movies"}, {1, "/Music"}, {1, "/Pictures"},
+    {1, "/Public"}, {1, "/Sites"}, {0, "/Applications"}, {0, "/Library"}, {0, "/System"}, {0, "/Users"}, {0, "/Users/Shared"},
+    {1, "/Public/Drop Box"}, {1, "/Library/Application Support"}, {1, "/Library/Assistants"}, {1, "/Library/Audio/Plug-Ins/Components"},
+    {1, "/Library/Audio/Plug-Ins/Digidesign"}, {1, "/Library/Audio"}, {1, "/Library/Audio/Sounds/Alerts"}, {1, "/Library/Audio/Plug-Ins"},
+    {1, "/Library/Audio/Sounds"}, {1, "/Library/Audio/Plug-Ins/VST"}, {1, "/Library/Audio/Sounds/Banks"}, {1, "/Library/ColorPickers"},
+    {1, "/Library/Compositions"}, {1, "/Library/Favorites"}, {1, "/Library/Fonts"}, {1, "/Library/FontCollections"}, {1, "/Library/iMovie"},
+    {1, "/Library/iMovie/Plug-ins"}, {1, "/Library/iMovie/Sound Effects"}, {1, "/Library/Input Methods"}, {1, "/Library/Internet Plug-Ins"},
+    {1, "/Library/Keyboard Layouts"}, {1, "/Library/Preferences"}, {1, "/Library/Printers"}, {1, "/Library/Sounds"},
+};
+
+static CFTypeRef identifierOf(CFURLRef url) {
+    CFTypeRef value = NULL;
+    CFURLClearResourcePropertyCacheForKey(url, kCFURLFileResourceIdentifierKey);
+    CFURLCopyResourcePropertyForKey(url, kCFURLFileResourceIdentifierKey, &value, NULL);
+    return value;
+}
+
+EXPORT Boolean _CFURLIsProtectedDirectory(CFURLRef directory) {
+    static CFMutableArrayRef urls;
+    static CFMutableSetRef set, names;
+    static dispatch_once_t once;
+    if (!directory) return false;
+    dispatch_once(&once, ^{
+        urls = CFArrayCreateMutable(NULL, 0, &kCFTypeArrayCallBacks);
+        set = CFSetCreateMutable(NULL, 0, &kCFTypeSetCallBacks);
+        names = CFSetCreateMutable(NULL, 0, &kCFTypeSetCallBacks);
+        char home[1024] = "";
+        CFURLRef h = CFCopyHomeDirectoryURLForUser(NULL);
+        if (h) CFURLGetFileSystemRepresentation(h, true, (UInt8 *)home, sizeof home);
+        void (^add)(CFURLRef) = ^(CFURLRef url) {
+            CFStringRef name = CFURLCopyLastPathComponent(url);
+            CFArrayAppendValue(urls, url);
+            CFSetAddValue(set, url);
+            if (name) {
+                CFSetAddValue(names, name);
+                CFRelease(name);
+            }
+        };
+        for (unsigned i = 0; i < sizeof protectedPaths / sizeof *protectedPaths; i++) {
+            char p[1024];
+            snprintf(p, sizeof p, "%s%s", protectedPaths[i].home ? home : "", protectedPaths[i].path);
+            CFURLRef url = CFURLCreateFromFileSystemRepresentation(NULL, (const UInt8 *)p, (CFIndex)strlen(p), true);
+            if (url) {
+                add(url);
+                CFRelease(url);
+            }
+        }
+        // the folders above the home folder
+        for (CFURLRef url = h ? (CFURLRef)CFRetain(h) : NULL; url;) {
+            CFStringRef name = CFURLCopyLastPathComponent(url);
+            Boolean top = !name || CFEqual(name, CFSTR("/"));
+            if (name) CFRelease(name);
+            if (top) {
+                CFRelease(url);
+                break;
+            }
+            add(url);
+            CFURLRef up = CFURLCreateCopyDeletingLastPathComponent(NULL, url);
+            CFRelease(url);
+            url = up;
+        }
+        if (h) CFRelease(h);
+    });
+    char p[1024];
+    CFURLRef url = CFURLIsFileReferenceURL(directory)
+        ? (CFURLGetFileSystemRepresentation(directory, true, (UInt8 *)p, sizeof p) ? CFURLCreateFromFileSystemRepresentation(NULL, (const UInt8 *)p, (CFIndex)strlen(p), true) : NULL)
+        : CFURLCopyAbsoluteURL(directory);
+    if (!url) return false;
+    Boolean result = CFSetContainsValue(set, url);
+    if (!result) {
+        CFStringRef name = NULL;
+        CFURLCopyResourcePropertyForKey(url, kCFURLNameKey, &name, NULL);
+        CFTypeRef mine = name && CFSetContainsValue(names, name) ? identifierOf(url) : NULL;
+        if (name) CFRelease(name);
+        for (CFIndex i = 0; mine && !result && i < CFArrayGetCount(urls); i++) {
+            CFTypeRef theirs = identifierOf((CFURLRef)CFArrayGetValueAtIndex(urls, i));
+            if (theirs) {
+                result = CFEqual(mine, theirs);
+                CFRelease(theirs);
+            }
+        }
+        if (mine) CFRelease(mine);
+    }
+    if (!result) {
+        CFStringRef path = CFURLCopyPath(url);
+        if (path) {
+            result = (CFStringHasPrefix(path, CFSTR("/System/Volumes/")) && !CFStringHasPrefix(path, CFSTR("/System/Volumes/Data/")))
+                  || CFStringHasPrefix(path, CFSTR("/System/Cryptexes"));
+            CFRelease(path);
+        }
+    }
+    CFRelease(url);
+    return result;
+}
+
+// ---------------------------------------------------------------- the URL as a property list (aliases are CarbonCore's)
+
+static void *carbon(const char *name) {
+    static void *handle;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ handle = dlopen("/System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/CarbonCore.framework/Versions/A/CarbonCore", RTLD_LAZY); });
+    return handle ? dlsym(handle, name) : NULL;
+}
+
+// `alias` is an AliasHandle or NULL; CFURL's type and strings, and the alias record when there is one
+EXPORT CFDictionaryRef _CFURLCopyExtendedPropertyListPrimitive(CFURLRef url, void **alias) {
+    const void *keys[5], *values[5];
+    CFIndex n = 0, owned = 0;
+    CFAllocatorRef allocator = url ? CFGetAllocator(url) : NULL;
+    CFTypeRef made[5];
+    if (url) {
+        int type = 0xf;	// a URL made from a UTF-8 string
+        CFURLRef base = CFURLGetBaseURL(url);
+        keys[n] = CFSTR("_CFURLStringType");
+        values[n++] = made[owned++] = CFNumberCreate(allocator, kCFNumberSInt32Type, &type);
+        keys[n] = CFSTR("_CFURLString");
+        values[n++] = CFURLGetString(url);
+        if (base) {
+            keys[n] = CFSTR("_CFURLBaseStringType");
+            values[n++] = made[owned++] = CFNumberCreate(allocator, kCFNumberSInt32Type, &type);
+            keys[n] = CFSTR("_CFURLBaseURLString");
+            values[n++] = CFURLGetString(base);
+        }
+    }
+    if (alias) {
+        long (*size)(const void *) = carbon("GetAliasSizeFromPtr");
+        keys[n] = CFSTR("_CFURLAliasData");
+        values[n++] = made[owned++] = CFDataCreate(allocator, (const UInt8 *)*alias, size ? size(*alias) : 0);
+    }
+    CFDictionaryRef result = CFDictionaryCreate(allocator, keys, values, n, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+    while (owned) CFRelease(made[--owned]);
+    return result;
+}
+
+EXPORT CFDictionaryRef _CFURLCopyExtendedPropertyListRepresentation(CFURLRef url) {
+    struct { uint8_t bytes[80]; } ref;
+    void **alias = NULL;
+    Boolean (*getRef)(CFURLRef, void *) = (Boolean (*)(CFURLRef, void *))dlsym(RTLD_SELF, "CFURLGetFSRef");
+    short (*newAlias)(const void *, const void *, void ***) = carbon("FSNewAlias");
+    if (getRef && newAlias && getRef(url, &ref) && newAlias(NULL, &ref, &alias)) alias = NULL;
+    CFDictionaryRef result = _CFURLCopyExtendedPropertyListPrimitive(url, alias);
+    void (*dispose)(void **) = carbon("DisposeHandle");
+    if (alias && dispose) dispose(alias);
+    return result;
+}
+
+EXPORT CFDataRef _CFURLCopyAliasFromPropertyListRepresentation(CFTypeRef representation) {
+    if (CFGetTypeID(representation) != CFDictionaryGetTypeID()) return NULL;
+    CFTypeRef data = CFDictionaryGetValue((CFDictionaryRef)representation, CFSTR("_CFURLAliasData"));
+    return data ? CFRetain(data) : NULL;
+}
+
 // bookmarks: CoreServicesInternal's functions of the same names, arguments as they are
 typedef long W;
 #define FORWARD(name) \

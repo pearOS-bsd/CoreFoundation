@@ -413,8 +413,21 @@ EXPORT CFDictionaryRef _CFURLCopyResourcePropertiesForKeysFromCache(CFURLRef url
 EXPORT void _CFURLSetPermanentResourcePropertyForKey(CFURLRef url, CFStringRef key, CFTypeRef value) {
     CFURLSetTemporaryResourcePropertyForKey(url, key, value);
 }
-// nothing on pearOS makes promised items (no file providers)
-EXPORT Boolean _CFURLIsItemPromiseAtURL(CFURLRef url) { return false; }
+// a promised item is one whose name is a placeholder's
+EXPORT Boolean _CFURLIsItemPromiseAtURL(CFURLRef url) {
+    CFStringRef scheme = url ? CFURLCopyScheme(url) : NULL;
+    Boolean file = scheme && CFEqual(scheme, CFSTR("file")), promise = false;
+    if (scheme) CFRelease(scheme);
+    CFStringRef name = NULL;
+    if (file && CFURLIsFileReferenceURL(url)) CFURLCopyResourcePropertyForKey(url, CFSTR("NSURLNameKey"), &name, NULL);
+    else if (file) name = CFURLCopyLastPathComponent(url);
+    if (name) {
+        extern Boolean _CFURLIsPromiseName(CFStringRef);
+        promise = _CFURLIsPromiseName(name);
+        CFRelease(name);
+    }
+    return promise;
+}
 
 // ---------------------------------------------------------------- CF objects in XPC messages
 

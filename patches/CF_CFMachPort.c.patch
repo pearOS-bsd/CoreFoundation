@@ -102,7 +102,34 @@
                  dispatch_source_set_event_handler(theSource, ^{ __CFMachPortChecker(false); });
                  memory->_dsrc_sem = sem;
                  memory->_dsrc = theSource;
-@@ -478,6 +485,7 @@
+@@ -447,6 +454,26 @@
+     return result;
+ }
+ 
++// pearOS: a port to receive one reply on (CoreFoundation of macOS 26.7.2: a reply port with an inserted send right)
++CF_EXPORT CFMachPortRef _CFMachPortCreateReply(CFAllocatorRef allocator, CFMachPortCallBack callout, CFMachPortContext *context, Boolean *shouldFreeInfo) {
++    if (shouldFreeInfo) *shouldFreeInfo = true;
++    CHECK_FOR_FORK_RET(NULL);
++    mach_port_t port = MACH_PORT_NULL;
++    mach_port_options_t options = {.flags = MPO_INSERT_SEND_RIGHT | MPO_REPLY_PORT};
++    if (mach_port_construct(mach_task_self(), &options, 0, &port) != KERN_SUCCESS) return NULL;
++    CFMachPortRef result = _CFMachPortCreateWithPort2(allocator, port, callout, context, shouldFreeInfo, true);
++    if (!result) {
++        if (port) {
++            mach_port_mod_refs(mach_task_self(), port, MACH_PORT_RIGHT_RECEIVE, -1);
++            mach_port_deallocate(mach_task_self(), port);
++        }
++        return NULL;
++    }
++    __CFMachPortSetHasReceive(result);
++    __CFMachPortSetHasSend(result);
++    return result;
++}
++
+ void CFMachPortInvalidate(CFMachPortRef mp) {
+     CHECK_FOR_FORK_RET();
+     CF_OBJC_FUNCDISPATCHV(CFMachPortGetTypeID(), void, (NSMachPort *)mp, invalidate);
+@@ -478,6 +505,7 @@
          }
  #endif        
          if (mp->_dsrc) {

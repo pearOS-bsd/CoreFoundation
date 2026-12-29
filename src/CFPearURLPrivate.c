@@ -106,6 +106,57 @@ EXPORT CFDictionaryRef _CFURLCopyPropertiesOfPromiseAtURL(CFURLRef url, CFErrorR
     return result;
 }
 
+// ---------------------------------------------------------------- promise (placeholder) names: ".<name>.icloud"
+
+EXPORT Boolean _CFURLIsPromiseName(CFStringRef name) {
+    return name && CFStringGetLength(name) > 0 && CFStringGetCharacterAtIndex(name, 0) == '.' && CFStringHasSuffix(name, CFSTR(".icloud"));
+}
+EXPORT Boolean _CFURLCStringIsPromiseName(const char *name) {
+    size_t n = name && name[0] == '.' ? strlen(name) : 0;
+    return n >= 7 && !memcmp(name + n - 7, ".icloud", 7);
+}
+// at most NAME_MAX bytes: the part before the extension is cut
+EXPORT CFStringRef _CFURLCopyPromiseNameOfLogicalURL(CFURLRef url) {
+    if (!isFileURL(url)) return NULL;
+    CFStringRef leaf = CFURLCopyLastPathComponent(url);
+    if (!leaf) return NULL;
+    char name[1024], extension[64] = "";
+    CFStringRef result = NULL;
+    if (CFStringGetLength(leaf) && CFStringGetCString(leaf, name, sizeof name, kCFStringEncodingUTF8)) {
+        size_t length = strlen(name);
+        if (length > 255 - 8) {
+            const char *dot = strrchr(name, '.');
+            if (dot && dot != name && strlen(dot) < sizeof extension) strcpy(extension, dot);
+            length = 255 - 8 - strlen(extension);
+            while (length && ((unsigned char)name[length] & 0xc0) == 0x80) length--;
+            name[length] = 0;
+        }
+        result = CFStringCreateWithFormat(NULL, NULL, CFSTR(".%@%@.icloud"), (CFStringRef)CFAutorelease(CFStringCreateWithCString(NULL, name, kCFStringEncodingUTF8)),
+                                          (CFStringRef)CFAutorelease(CFStringCreateWithCString(NULL, extension, kCFStringEncodingUTF8)));
+    }
+    CFRelease(leaf);
+    return result;
+}
+EXPORT CFURLRef _CFURLCopyPromiseURLOfLogicalURL(CFURLRef url) {
+    CFStringRef name = url ? _CFURLCopyPromiseNameOfLogicalURL(url) : NULL;
+    if (!name) return NULL;
+    CFURLRef folder = CFURLCreateCopyDeletingLastPathComponent(NULL, url), result = NULL;
+    if (folder) {
+        result = CFURLCreateCopyAppendingPathComponent(NULL, folder, name, false);
+        CFRelease(folder);
+    }
+    CFRelease(name);
+    return result;
+}
+EXPORT CFStringRef _CFURLCopyLogicalNameOfPromiseAtURL(CFURLRef url, CFErrorRef *error) {
+    char file[1026], name[765];
+    CFStringRef result = NULL;
+    ssize_t n = url && path(url, file, sizeof file) ? getxattr(file, "com.apple.icloud.itemName", name, sizeof name - 1, 0, XATTR_NOFOLLOW) : -1;
+    if (n > 0) result = CFStringCreateWithBytes(NULL, (const UInt8 *)name, n, CFStringFileSystemEncoding(), false);
+    if (!result && error) *error = CFErrorCreate(NULL, kCFErrorDomainCocoa, 256, NULL);
+    return result;
+}
+
 // ---------------------------------------------------------------- security scope
 
 // The scope data of a file, kept by path (macOS keeps it outside the URL object).  pearOS has no sandbox: nothing is enforced with it.

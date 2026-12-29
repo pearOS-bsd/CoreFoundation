@@ -86,3 +86,16 @@
      return __kCFMessagePortTypeID;
  }
  
+@@ -791,6 +793,12 @@
+     }
+ }
+ 
++// pearOS: no App Nap for the port while a message waits (bit 0x40)
++CF_EXPORT int _CFMessagePortSetOptions(CFMessagePortRef ms, CFOptionFlags options) {
++    mach_port_t port = (options & 0x40) && ms->_port ? CFMachPortGetPort(ms->_port) : MACH_PORT_NULL;
++    return port ? mach_port_set_attributes(mach_task_self(), port, 6 /* MACH_PORT_DENAP_RECEIVER */, NULL, 0) : -1;
++}
++
+ Boolean CFMessagePortIsValid(CFMessagePortRef ms) {
+     __CFGenericValidateType(ms, CFMessagePortGetTypeID());
+     if (!__CFMessagePortIsValid(ms)) return false;
