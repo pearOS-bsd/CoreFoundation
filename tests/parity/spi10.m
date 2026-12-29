@@ -146,6 +146,10 @@ int main(void) {
         printf("reply block after the pool: %d", deallocated - freed);
         [reply release];
         printf(", after release: %d\n", deallocated - freed);
+        // a system framework whose executable is only in the dyld shared cache
+        CFBundleRef cached = CFBundleCreate(NULL, (CFURLRef)[NSURL fileURLWithPath:@"/System/Library/Frameworks/Security.framework"]);
+        CFURLRef executable = CFBundleCopyExecutableURL(cached);
+        printf("cached framework: %d %d\n", executable != NULL, CFBundleLoadExecutable(cached));
         NSMutableCharacterSet *set = [[NSCharacterSet decimalDigitCharacterSet] mutableCopy];
         printf("character set: %d %d\n", [set characterIsMember:'7'], [set isSupersetOfSet:[NSCharacterSet characterSetWithCharactersInString:@"123"]]);
     }

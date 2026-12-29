@@ -1,0 +1,12 @@
+--- CFBundle_Executable.c
++++ CFBundle_Executable.c
+@@ -58,7 +58,8 @@
+ // See <rdar://problem/6956670>
+ static Boolean _binaryLoadable(CFURLRef url) {
+     Boolean loadable = _CFURLExists(url);
+-#if TARGET_OS_IPHONE
++// pearOS: on macOS too, the system's frameworks have their executables only in the dyld shared cache
++#if TARGET_OS_IPHONE || defined(CF_APPLE_PATHS)
+     if (!loadable) {
+         uint8_t path[PATH_MAX];
+         if (url && CFURLGetFileSystemRepresentation(url, true, path, sizeof(path))) {
