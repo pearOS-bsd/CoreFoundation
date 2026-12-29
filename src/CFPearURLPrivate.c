@@ -200,16 +200,8 @@ EXPORT CFURLRef _CFURLCreateWithFileSystemPathCachingResourcePropertiesForKeys(C
     return url;
 }
 
-// ---------------------------------------------------------------- run loop options, service controller
+// ---------------------------------------------------------------- run loop hints, service controller
 
-// A run with options.  CFRunLoopRunSpecific of macOS 26.7.2 is RunSpecificWithOptions with options = returnAfterSourceHandled ? 1 : 0
-// (read from the function in the running process); the other bits are not known and are ignored.  The Finder's main loop runs in this:
-// as a stub that answers 0 it span at 100% CPU and nothing was drawn.
-EXPORT SInt32 CFRunLoopRunInModeWithOptions(CFStringRef mode, CFTimeInterval seconds, CFOptionFlags options) {
-    return CFRunLoopRunInMode(mode, seconds, (options & 1) != 0);
-}
-// options of a run made with them: none are kept
-EXPORT CFOptionFlags CFRunLoopGetRunOptions(void) { return 0; }
 // hints to the power management of macOS (app nap, automatic termination), which pearOS does not have
 EXPORT void pearRunLoopSetOptionsReason(CFOptionFlags options, CFStringRef reason) __asm__("___CFRunLoopSetOptionsReason");
 EXPORT void pearRunLoopSetOptionsReason(CFOptionFlags options, CFStringRef reason) { (void)options, (void)reason; }

@@ -12,7 +12,39 @@
  CF_INLINE Boolean __CFRunLoopObserverIsFiring(CFRunLoopObserverRef rlo) {
      return __CFRuntimeGetFlag(rlo, 0);
  }
-@@ -2099,7 +2104,7 @@
+@@ -1835,6 +1840,14 @@
+ }
+ 
+ // should only be called by Foundation
++#if defined(CF_APPLE_PATHS)
++extern void *__CFPearLookUpClass(const char *name) __asm__("_objc_lookUpClass");
++extern void *__CFPearSelector(const char *name) __asm__("_sel_registerName");
++extern void *__CFPearClassOf(void *object) __asm__("_object_getClass");
++extern signed char __CFPearRespondsTo(void *cls, void *selector) __asm__("_class_respondsToSelector");
++extern void __CFPearMessageSend(void) __asm__("_objc_msgSend");
++#endif
++
+ CF_EXPORT CFTypeRef _CFRunLoopGet2(CFRunLoopRef rl) {
+     CFTypeRef ret = NULL;
+     __CFLock(&loopsLock);
+@@ -1843,6 +1856,16 @@
+         CFTypeRef ns = __CFSwiftBridge.NSRunLoop._new(rl); // returns retained so we will claim ownership of that return value by just assigning (the release is balanced in the destruction of the CFRunLoop
+         rl->_counterpart = ns;
+     }
++#elif defined(CF_APPLE_PATHS)
++    // pearOS: the NSRunLoop of a run loop is made by Foundation (+[NSRunLoop _new:], autoreleased), and kept here
++    if (rl->_counterpart == NULL) {
++        void *nsClass = __CFPearLookUpClass("NSRunLoop");
++        void *make = __CFPearSelector("_new:");
++        if (nsClass && __CFPearRespondsTo(__CFPearClassOf(nsClass), make)) {
++            void *ns = ((void *(*)(void *, void *, CFRunLoopRef))__CFPearMessageSend)(nsClass, make, rl);
++            if (ns) rl->_counterpart = CFRetain((CFTypeRef)ns);
++        }
++    }
+ #endif
+     ret = rl->_counterpart;
+     __CFUnlock(&loopsLock);
+@@ -2099,7 +2122,7 @@
      CFIndex obs_cnt = 0;
      for (CFIndex idx = 0; idx < cnt; idx++) {
          CFRunLoopObserverRef rlo = (CFRunLoopObserverRef)CFArrayGetValueAtIndex(rlm->_observers, idx);
@@ -21,7 +53,7 @@
              collectedObservers[obs_cnt++] = (CFRunLoopObserverRef)CFRetain(rlo);
          }
      }
-@@ -2816,6 +2821,21 @@
+@@ -2816,6 +2839,21 @@
      }
  }
  
@@ -43,7 +75,7 @@
  // pass in either a portSet or onePort. portSet is an epollfd, onePort is either a timerfd or an eventfd.
  // TODO: Better error handling. What should happen if we get an error on a file descriptor?
  static Boolean __CFRunLoopServiceFileDescriptors(__CFPortSet portSet, __CFPort onePort, uint64_t timeout, int *livePort) {
-@@ -2850,6 +2870,9 @@
+@@ -2850,6 +2888,9 @@
          awokenFd = event.data.fd;
      }
      
@@ -53,7 +85,7 @@
      // Now we acknowledge the wakeup. awokenFd is an eventfd (or possibly a
      // timerfd ?). In either case, we read an 8-byte integer, as per eventfd(2)
      // and timerfd_create(2).
-@@ -2864,8 +2887,7 @@
+@@ -2864,8 +2905,7 @@
          return false;
      }
      
@@ -63,3 +95,54 @@
      if (livePort)
          *livePort = awokenFd;
      
+@@ -3297,7 +3337,20 @@
+ 
+ CF_BREAKPOINT_FUNCTION(void _CFRunLoopError_RunCalledWithInvalidMode(void));
+ 
+-SInt32 CFRunLoopRunSpecific(CFRunLoopRef rl, CFStringRef modeName, CFTimeInterval seconds, Boolean returnAfterSourceHandled) {     /* DOES CALLOUT */
++// pearOS: a run has options.  Bit 0 is returnAfterSourceHandled; the callers read the others back with CFRunLoopGetRunOptions
++// (AppKit's update cycle handles the pending events of the queues only in a run made with bit 1).  Each nested run has its own.
++static __thread CFOptionFlags __CFPearRunOptions;
++
++static void __CFPearRestoreRunOptions(CFOptionFlags *previous) {
++    __CFPearRunOptions = *previous;
++}
++
++CF_EXPORT CFOptionFlags CFRunLoopGetRunOptions(void) {
++    return __CFPearRunOptions;
++}
++
++CF_EXPORT SInt32 _CFRunLoopRunSpecificWithOptions(CFRunLoopRef rl, CFStringRef modeName, CFTimeInterval seconds, CFOptionFlags options) {     /* DOES CALLOUT */
++    Boolean returnAfterSourceHandled = (options & 1) != 0;
+     CF_ASSERT_TYPE(_kCFRuntimeIDCFRunLoop, rl);
+     CHECK_FOR_FORK();
+     if (modeName == NULL || modeName == kCFRunLoopCommonModes || CFEqual(modeName, kCFRunLoopCommonModes)) {
+@@ -3327,7 +3380,11 @@
+ 
+ 	if (currentMode->_observerMask & kCFRunLoopEntry ) __CFRunLoopDoObservers(rl, currentMode, kCFRunLoopEntry);
+         cf_trace(KDEBUG_EVENT_CFRL_RUN | DBG_FUNC_START, rl, currentMode, seconds, previousMode);
+-        result = __CFRunLoopRun(rl, currentMode, seconds, returnAfterSourceHandled, previousMode);
++        {
++            __attribute__((cleanup(__CFPearRestoreRunOptions))) CFOptionFlags previousOptions = __CFPearRunOptions;
++            __CFPearRunOptions = options;
++            result = __CFRunLoopRun(rl, currentMode, seconds, returnAfterSourceHandled, previousMode);
++        }
+         cf_trace(KDEBUG_EVENT_CFRL_RUN | DBG_FUNC_END, rl, currentMode, seconds, previousMode);
+         if (currentMode->_observerMask & kCFRunLoopExit ) __CFRunLoopDoObservers(rl, currentMode, kCFRunLoopExit);
+ 
+@@ -3339,6 +3396,15 @@
+     return result;
+ }
+ 
++SInt32 CFRunLoopRunSpecific(CFRunLoopRef rl, CFStringRef modeName, CFTimeInterval seconds, Boolean returnAfterSourceHandled) {     /* DOES CALLOUT */
++    return _CFRunLoopRunSpecificWithOptions(rl, modeName, seconds, returnAfterSourceHandled ? 1 : 0);
++}
++
++CF_EXPORT SInt32 CFRunLoopRunInModeWithOptions(CFStringRef modeName, CFTimeInterval seconds, CFOptionFlags options) {     /* DOES CALLOUT */
++    CHECK_FOR_FORK();
++    return _CFRunLoopRunSpecificWithOptions(CFRunLoopGetCurrent(), modeName, seconds, options);
++}
++
+ void CFRunLoopRun(void) {	/* DOES CALLOUT */
+     int32_t result;
+     do {

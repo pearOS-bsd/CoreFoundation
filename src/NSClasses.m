@@ -406,6 +406,11 @@ struct CacheEntry {
 - (void)removeObjectForKey:(id)a0;
 - (void)removeAllObjects;
 - (id)allObjects;
+- (void)__apply:(void (^)(id, id, BOOL *))block;
+- (unsigned long)minimumObjectCount;
+- (void)setMinimumObjectCount:(unsigned long)count;
+- (BOOL)evictsObjectsWhenApplicationEntersBackground;
+- (void)setEvictsObjectsWhenApplicationEntersBackground:(BOOL)evicts;
 - (unsigned long)totalCostLimit;
 - (void)setTotalCostLimit:(unsigned long)a0;
 - (unsigned long)countLimit;
@@ -596,6 +601,33 @@ static void reefCacheDiscard(NSCache *cache, struct CacheEntry *entry) {
     for (struct CacheEntry *entry = _newest; entry; entry = entry->older) CFArrayAppendValue(all, entry->value);
     pthread_mutex_unlock(&_lock);
     return objc_autorelease((id)all);
+}
+
+- (void)__apply:(void (^)(id, id, BOOL *))block
+{
+    BOOL stop = NO;
+    pthread_mutex_lock(&_lock);
+    for (struct CacheEntry *entry = _newest; entry && !stop; entry = entry->older) block(entry->key, entry->value, &stop);
+    pthread_mutex_unlock(&_lock);
+}
+
+// macOS 26.7.2 keeps neither of these two settings: it answers 0 and NO after they are set
+- (unsigned long)minimumObjectCount
+{
+    return 0;
+}
+
+- (void)setMinimumObjectCount:(unsigned long)count
+{
+}
+
+- (BOOL)evictsObjectsWhenApplicationEntersBackground
+{
+    return NO;
+}
+
+- (void)setEvictsObjectsWhenApplicationEntersBackground:(BOOL)evicts
+{
 }
 
 - (unsigned long)totalCostLimit
@@ -2890,8 +2922,20 @@ __asm__(".section __DATA,__const\n"
 
 @interface NSRunLoop : NSObject
 {
+    // Apple's instance variables, in order: Foundation's methods on this class read them
     struct __CFRunLoop * _rl;
+    id _dperf;
+    id _perft;
+    id _info;
+    id _ports;
+    id _currentMode;
 }
+- (id)_initWithRl:(struct __CFRunLoop *)rl dperf:(id)dperf perft:(id)perft info:(id)info ports:(id)ports;
+- (id)_dperf;
+- (id)_perft;
+- (id)_info;
+- (id)_ports;
+- (void)_deallocHelper;
 + (id)runLoopFor:(struct __CFRunLoop *)a0;
 + (id)currentRunLoop;
 + (id)mainRunLoop;
@@ -2947,6 +2991,35 @@ __asm__(".section __DATA,__const\n"
 - (struct __CFRunLoop *)getCFRunLoop
 {
     return _rl;
+}
+
+// Foundation's +[NSRunLoop _new:]: the run loop is retained, the collections are handed over
+- (id)_initWithRl:(struct __CFRunLoop *)rl dperf:(id)dperf perft:(id)perft info:(id)info ports:(id)ports
+{
+    _rl = (struct __CFRunLoop *)CFRetain(rl);
+    _dperf = dperf;
+    _perft = perft;
+    _info = info;
+    _ports = ports;
+    return self;
+}
+
+- (id)_dperf { return _dperf; }
+- (id)_perft { return _perft; }
+- (id)_info { return _info; }
+- (id)_ports { return _ports; }
+
+- (void)_deallocHelper
+{
+    struct __CFRunLoop *rl = _rl;
+    id dperf = _dperf, perft = _perft, info = _info, ports = _ports;
+    _rl = NULL;
+    _dperf = _perft = _info = _ports = nil;
+    if (rl) CFRelease(rl);
+    objc_release(dperf);
+    objc_release(perft);
+    objc_release(info);
+    objc_release(ports);
 }
 
 - (void)addTimer:(id)a0 forMode:(id)a1
