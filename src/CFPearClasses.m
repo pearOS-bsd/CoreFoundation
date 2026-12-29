@@ -75,7 +75,17 @@ static BOOL foreverTryRetain(id self, SEL _cmd) { return 1; }
 static BOOL foreverDeallocating(id self, SEL _cmd) { return 0; }
 static unsigned long blockRetainCount(id self, SEL _cmd) { return 1; }
 
+// libclosure's hooks into the Objective-C runtime, as Apple's __CFMakeNSBlockClasses sets them: without the destructor a freed block keeps
+// its associated objects and weak references
+extern void _Block_use_RR2(const void *callbacks);
+extern id objc_retain(id);
+extern void *objc_destructInstance(id);
+extern void objc_release(id);
+static const struct { unsigned long size; void *retain, *release, *destructInstance; } blockCallbacks = {
+    sizeof blockCallbacks, (void *)objc_retain, (void *)objc_release, (void *)objc_destructInstance };
+
 __attribute__((constructor)) static void __CFPearMakeBlockClasses(void) {
+    _Block_use_RR2(&blockCallbacks);
     static void *meta[6][32];
     static const struct { const char *name; void **isa; BOOL counted; } classes[6] = {
         { "__NSStackBlock__", _NSConcreteStackBlock, 0 }, { "__NSMallocBlock__", _NSConcreteMallocBlock, 1 },

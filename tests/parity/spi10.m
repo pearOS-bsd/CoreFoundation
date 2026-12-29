@@ -132,6 +132,20 @@ int main(void) {
         CFStringRef b = CFBundleCopyLocalizedString(bundle, CFSTR("absent"), CFSTR("none"), CFSTR("Words"));
         printf("loctable: %s, %s\n", [(NSString *)a UTF8String], [(NSString *)b UTF8String]);
         [[NSFileManager defaultManager] removeItemAtPath:dir error:NULL];
+        // the block that NSXPCConnection makes for a reply: the caller owns it, one release frees it
+        void *(*forward)(const char *, void (^)(NSInvocation *)) = dlsym(RTLD_DEFAULT, "__NSMakeSpecialForwardingCaptureBlock");
+        int freed = deallocated;
+        id reply;
+        @autoreleasepool {
+            reply = (id)forward("v@?i", ^(NSInvocation *invocation) {});
+            static char mark;
+            id watched = [Watched new];
+            objc_setAssociatedObject(reply, &mark, watched, OBJC_ASSOCIATION_RETAIN);
+            [watched release];
+        }
+        printf("reply block after the pool: %d", deallocated - freed);
+        [reply release];
+        printf(", after release: %d\n", deallocated - freed);
         NSMutableCharacterSet *set = [[NSCharacterSet decimalDigitCharacterSet] mutableCopy];
         printf("character set: %d %d\n", [set characterIsMember:'7'], [set isSupersetOfSet:[NSCharacterSet characterSetWithCharactersInString:@"123"]]);
     }
