@@ -1,8 +1,34 @@
-# pearOS changes to CFAttributedString.c of CoreFoundation (swift-corelibs-foundation swift-6.0-RELEASE): the private mutability test of the Mac.
-# The patched file is a derived work: Apache License v2.0 with Runtime Library Exception.
 --- CFAttributedString.c
 +++ CFAttributedString.c
-@@ -700,3 +700,6 @@
+@@ -158,7 +158,8 @@
+     CFMutableAttributedStringRef newAttrStr = CFAttributedStringCreateMutable(alloc, 0);
+ 
+     // Initialize the string (!!! this should be done more efficiently!) 
+-    CFStringRef str = CFStringCreateWithSubstring(alloc, attrStr->string, range); 
++    // attrStr may be an NSAttributedString of another class: only the calls that are sent to it
++    CFStringRef str = CFStringCreateWithSubstring(alloc, CFAttributedStringGetString(attrStr), range); 
+     CFAttributedStringReplaceString(newAttrStr, CFRangeMake(0, 0), str);
+     CFRelease(str);
+     
+@@ -224,7 +225,7 @@
+ //  CF_OBJC_FUNCDISPATCHV(CFAttributedStringGetTypeID(), CFAttributedStringRef, (NSAttributedString *)attrStr, copy);
+     
+     __CFAssertIsAttributedString(attrStr);
+-    if (!__CFAttributedStringIsMutable(attrStr) &&                                      // If the string is not mutable
++    if (!CF_IS_OBJC(CFAttributedStringGetTypeID(), attrStr) && !__CFAttributedStringIsMutable(attrStr) && // If the string is not mutable
+         ((alloc ? alloc : __CFGetDefaultAllocator()) == __CFGetAllocator(attrStr))) {   //  and it has the same allocator as the one we're using
+ 	CFRetain(attrStr);                                                              // Then just retain instead of making a true copy
+ 	return attrStr;
+@@ -289,7 +290,7 @@
+     __CFAssertIsAttributedString(attrStr);
+ 
+     // !!! Need to deal with maxLength
+-    return __CFAttributedStringCreateMutableWithSubstring(alloc, attrStr, CFRangeMake(0, CFStringGetLength(attrStr->string)));
++    return __CFAttributedStringCreateMutableWithSubstring(alloc, attrStr, CFRangeMake(0, CFAttributedStringGetLength(attrStr)));
+ }
+ 
+ 
+@@ -700,3 +701,6 @@
  
  
  

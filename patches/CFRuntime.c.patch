@@ -1,6 +1,3 @@
-# Reef's changes to CFRuntime.c of CoreFoundation (swift-corelibs-foundation swift-6.0-RELEASE).
-# The patched file is a derived work: Apache License v2.0 with Runtime Library Exception, see upstream/corefoundation/LICENSE.
-# Written from the published binary. SPDX-License-Identifier: Apache-2.0 WITH Swift-exception
 --- CFRuntime.c
 +++ CFRuntime.c
 @@ -269,22 +269,10 @@
@@ -101,7 +98,7 @@
  
  
  CFTypeID CFGetTypeID(CFTypeRef cf) {
-@@ -781,13 +794,14 @@
+@@ -781,15 +794,20 @@
  
  CFTypeRef CFRetain(CFTypeRef cf) {
      if (NULL == cf) { CRSetCrashLogMessage("*** CFRetain() called with NULL ***"); HALT; }
@@ -116,8 +113,14 @@
 +    return (CFTypeRef)objc_autorelease((id)cf);
  }
  
++#if defined(CF_APPLE_PATHS)
++extern void *__CFPearDestructInstance(void *object) __asm__("_objc_destructInstance");
++#endif
++
  static void _CFRelease(CFTypeRef CF_RELEASES_ARGUMENT cf);
-@@ -799,6 +813,7 @@
+ 
+ void _CFNonObjCRelease(CFTypeRef cf) {
+@@ -799,6 +817,7 @@
  
  void CFRelease(CFTypeRef cf) {
      if (NULL == cf) { CRSetCrashLogMessage("*** CFRelease() called with NULL ***"); HALT; }
@@ -125,7 +128,7 @@
      __CFGenericAssertIsCF(cf);
      _CFRelease(cf);
  }
-@@ -883,6 +898,8 @@
+@@ -883,6 +902,8 @@
  
  CFIndex CFGetRetainCount(CFTypeRef cf) {
      if (NULL == cf) { CRSetCrashLogMessage("*** CFGetRetainCount() called with NULL ***"); HALT; }
@@ -134,7 +137,7 @@
      __CFInfoType info = atomic_load(&(((CFRuntimeBase *)cf)->_cfinfoa));
      if (info & RC_CUSTOM_RC_BIT) { // custom ref counting for object
          CFTypeID typeID = __CFTypeIDFromInfo(info);
-@@ -975,6 +992,7 @@
+@@ -975,6 +996,7 @@
  // definition: produces a normally non-NULL debugging description of the object
  CFStringRef CFCopyDescription(CFTypeRef cf) {
      if (NULL == cf) return NULL;
@@ -142,7 +145,7 @@
      // CFTYPE_OBJC_FUNCDISPATCH0(CFStringRef, cf, _copyDescription);  // XXX returns 0 refcounted item under GC
      __CFGenericAssertIsCF(cf);
      if (NULL != __CFRuntimeClassTable[__CFGenericTypeID_inline(cf)]->copyDebugDesc) {
-@@ -987,6 +1005,10 @@
+@@ -987,6 +1009,10 @@
  // Definition: if type produces a formatting description, return that string, otherwise NULL
  CF_PRIVATE CFStringRef __CFCopyFormattingDescription(CFTypeRef cf, CFDictionaryRef formatOptions) {
      if (NULL == cf) return NULL;
@@ -153,7 +156,7 @@
      __CFGenericAssertIsCF(cf);
      if (NULL != __CFRuntimeClassTable[__CFGenericTypeID_inline(cf)]->copyFormattingDesc) {
  	return __CFRuntimeClassTable[__CFGenericTypeID_inline(cf)]->copyFormattingDesc(cf, formatOptions);
-@@ -998,6 +1020,7 @@
+@@ -998,6 +1024,7 @@
  
  CFAllocatorRef CFGetAllocator(CFTypeRef cf) {
      if (NULL == cf) return kCFAllocatorSystemDefault;
@@ -161,7 +164,7 @@
      if (_kCFRuntimeIDCFAllocator == __CFGenericTypeID_inline(cf)) {
  	return __CFAllocatorGetAllocator(cf);
      }
-@@ -1156,7 +1179,10 @@
+@@ -1156,7 +1183,10 @@
  
  
  
@@ -173,7 +176,7 @@
  static void __CFInitialize(void) __attribute__ ((constructor));
  #endif
  #if TARGET_OS_WIN32
-@@ -1165,19 +1191,14 @@
+@@ -1165,19 +1195,14 @@
  
  CF_PRIVATE os_unfair_recursive_lock CFPlugInGlobalDataLock;
  
@@ -196,3 +199,31 @@
  
      // This is a no-op on Darwin, but is needed on Linux and Windows.
      _CFPerformDynamicInitOfOSRecursiveLock(&CFPlugInGlobalDataLock);
+@@ -1524,6 +1549,10 @@
+ extern void swift_release(void *);
+ #endif
+ 
++#if defined(CF_APPLE_PATHS)
++extern void *__CFPearDestructInstance(void *object) __asm__("_objc_destructInstance");
++#endif
++
+ static void _CFRelease(CFTypeRef CF_RELEASES_ARGUMENT cf) {
+ #if DEPLOYMENT_RUNTIME_SWIFT
+     // We always call through to swift_release, since all CFTypeRefs are at least _NSCFType objects
+@@ -1691,6 +1720,16 @@
+ 	// do not use CFGetRetainCount() because cf has been freed if it was an allocator
+ 	__CFRecordAllocationEvent(__kCFReleaseEvent, (void *)cf, 0, 0, NULL);
+     }
++#if defined(CF_APPLE_PATHS)
++    // pearOS: Objective-C code holds weak references and associated objects to CF objects too (UIFoundation keeps CTFonts in
++    // weak map tables). The runtime must clear them before the memory is freed, or a later weak load reads the freed object.
++    if (!isAllocator && ((const CFRuntimeBase *)cf)->_cfisa) __CFPearDestructInstance((void *)cf);
++#endif
++#if defined(CF_APPLE_PATHS)
++    // pearOS: Objective-C code holds weak references and associated objects to CF objects too (UIFoundation keeps CTFonts in
++    // weak map tables). The runtime must clear them before the memory is freed, or a later weak load reads the freed object.
++    if (!isAllocator && ((const CFRuntimeBase *)cf)->_cfisa) __CFPearDestructInstance((void *)cf);
++#endif
+     // cannot zombify allocators, which get deallocated by __CFAllocatorDeallocate (finalize)
+     if (isAllocator) {
+         __CFAllocatorDeallocate((void *)cf);

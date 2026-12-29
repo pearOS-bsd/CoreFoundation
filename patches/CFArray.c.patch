@@ -1,0 +1,10 @@
+--- CFArray.c
++++ CFArray.c
+@@ -508,6 +508,7 @@
+ 
+ const void *CFArrayGetValueAtIndex(CFArrayRef array, CFIndex idx) {
+     CF_SWIFT_FUNCDISPATCHV(CFArrayGetTypeID(), const void *, (CFSwiftRef)array, NSArray.objectAtIndex, idx);
++    CF_OBJC_FUNCDISPATCHV(_kCFRuntimeIDCFArray, const void *, (NSArray *)array, objectAtIndex:(NSUInteger)idx);
+     
+     
+ #if !CF_ARRAY_ALWAYS_BRIDGE

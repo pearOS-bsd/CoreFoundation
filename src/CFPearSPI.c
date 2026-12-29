@@ -69,8 +69,10 @@ CF_EXPORT void _CFAutoreleasePoolPop(uintptr_t pool) {
 }
 
 // the first argument is the pool and is not used (decompiled: Apple's calls objc_rootAutorelease(object))
+extern id pear_rootAutorelease(id) __asm__("__objc_rootAutorelease");
 CF_EXPORT void _CFAutoreleasePoolAddObject(void *pool, CFTypeRef object) {
-    objc_autorelease((id)object);
+    // not objc_autorelease: -[NSProxy autorelease] of Foundation is this call, and would be called again without end
+    pear_rootAutorelease((id)object);
 }
 
 // ---- is the object an instance of this Foundation class?  (without Foundation: by the type of the Core Foundation object)
