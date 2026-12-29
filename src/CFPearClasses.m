@@ -109,6 +109,15 @@ __attribute__((constructor)) static void __CFPearMakeBlockClasses(void) {
     }
 }
 
+#ifdef PEAR_APPLE_FOUNDATION
+// NSMutableAttributedString is Foundation's class, so CoreFoundation cannot name it at link time; on a Mac it is the superclass of the
+// bridged one, and Foundation's methods (enumerateAttributesInRange:options:usingBlock: ...) are inherited from there
+__attribute__((constructor)) static void __CFPearBridgeAttributedString(void) {
+    Class bridged = objc_lookUpClass("__NSCFAttributedString"), abstract = objc_lookUpClass("NSMutableAttributedString");
+    if (bridged && abstract) class_setSuperclass(bridged, abstract);
+}
+#endif
+
 // NSUserDefaults: the part CoreFoundation owns (the rest is Foundation's categories).  Layout and bodies from Apple's CoreFoundation, macOS 26.7.2
 // (rea/Ghidra: -[NSUserDefaults _setContainer:] 0x7ff802ef569c, _setIdentifier: 0x7ff802ef56e6, _identifier, _container, _observingCFPreferences, _kvo,
 // _setKVO:, volatileDomainNames = objc_getProperty(self, _cmd, 0x20, atomic)).  A nil identifier is stored as the 32-character string at 0x7ff84031d878,

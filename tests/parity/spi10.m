@@ -158,6 +158,12 @@ int main(void) {
         for (id key in (NSDictionary *)raw) numbers += (NSUInteger)key;
         printf("raw keys: %lu\n", (unsigned long)numbers);
         CFRelease(raw);
+        // a CF attributed string has Foundation's methods (TextEdit enumerates the text it saves)
+        CFAttributedStringRef bridged = CFAttributedStringCreate(NULL, CFSTR("text"), (CFDictionaryRef)@{@"k": @"v"});
+        [(NSAttributedString *)bridged enumerateAttributesInRange:NSMakeRange(0, 4) options:0 usingBlock:^(NSDictionary *a, NSRange r, BOOL *stop) {
+            printf("run: %lu %lu %s\n", (unsigned long)r.location, (unsigned long)r.length, [a[@"k"] UTF8String]); }];
+        printf("attributed: %d %d\n", [(id)bridged isKindOfClass:[NSAttributedString class]], [(id)bridged isEqual:[[NSAttributedString alloc] initWithString:@"text" attributes:@{@"k": @"v"}]]);
+        CFRelease(bridged);
         NSMutableCharacterSet *set = [[NSCharacterSet decimalDigitCharacterSet] mutableCopy];
         printf("character set: %d %d\n", [set characterIsMember:'7'], [set isSupersetOfSet:[NSCharacterSet characterSetWithCharactersInString:@"123"]]);
     }
