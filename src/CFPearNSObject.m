@@ -37,6 +37,8 @@ static id pear_signature(Class cls, SEL sel, BOOL instance) {
 static void pear_unrecognized(const char *kind, const char *cls, const char *sel, void *receiver, const char *what) {
     CFStringRef reason = CFStringCreateWithFormat(NULL, NULL, CFSTR("%s[%s %s]: unrecognized selector sent to %s %p"), kind, cls, sel, what, receiver);
     objc_autorelease((id)reason);
+    // as macOS: the message is logged before the exception is raised, so it is seen even when no handler reports the exception
+    CFLog(3 /* kCFLogLevelError */, CFSTR("%@"), reason);
     id e = objc_msgSend((id)objc_getClass("NSException"), sel_registerName("exceptionWithName:reason:userInfo:"), CFSTR("NSInvalidArgumentException"), reason, nil);
     objc_exception_throw(e);
 }

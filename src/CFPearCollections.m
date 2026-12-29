@@ -1190,6 +1190,24 @@ __attribute__((visibility("default")))
     return 0x7fffffffffffffffUL;
 }
 - (id)keyAtIndex:(unsigned long)i { return i < _numKey ? _keys[i] : nil; }
+- (id *)keys { return _keys; }
+- (unsigned long)countByEnumeratingWithState:(void *)opaque objects:(id *)objects count:(unsigned long)len {
+    struct { unsigned long state; id *itemsPtr; unsigned long *mutationsPtr; unsigned long extra[5]; } *state = opaque;
+    if (state->state) return 0;
+    state->state = 1;
+    state->itemsPtr = _keys;
+    state->mutationsPtr = &state->extra[0];
+    return _numKey;
+}
+// a key set archived by Apple's: the keys are the array "NS.keys" (ours do not write one: the rank table is not ours)
+- (id)initWithCoder:(id)coder {
+    id keys = ((id (*)(id, SEL, id))objc_msgSend)(coder, sel_registerName("decodeObjectForKey:"), (id)CFSTR("NS.keys"));
+    unsigned long n;
+    id *list = __CFPearObjects(keys, &n);
+    self = [self initWithKeys:list count:n];
+    free(list);
+    return self;
+}
 - (id)copyWithZone:(struct _NSZone *)zone { return [self retain]; }
 @end
 
