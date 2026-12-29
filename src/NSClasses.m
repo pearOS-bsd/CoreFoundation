@@ -1346,12 +1346,28 @@ static void reefCacheDiscard(NSCache *cache, struct CacheEntry *entry) {
     CFIndex count = CFDictionaryGetCount((CFDictionaryRef)self);
     const void **items = malloc(count * sizeof(void *) + 1);
     CFDictionaryGetKeysAndValues((CFDictionaryRef)self, items, NULL);
-    CFArrayRef snapshot = CFArrayCreate(kCFAllocatorSystemDefault, items, count, &kCFTypeArrayCallBacks);
+    CFArrayRef snapshot = CFArrayCreate(kCFAllocatorSystemDefault, items, count, NULL);	// no retain: a CFDictionary may hold keys that are no objects
     id enumerator = [[__NSCFSnapshotEnumerator alloc] initWithSnapshot:(id)snapshot];
     CFRelease(snapshot);
     id result = objc_autorelease(enumerator);
     free(items);
     return result;
+}
+
+// Apple hands the raw keys and values to the block (CFDictionaryApplyFunction underneath): AppKit's drag manager keeps window numbers as keys
+- (void)enumerateKeysAndObjectsUsingBlock:(void (^)(id, id, BOOL *))block
+{
+    CFIndex count = CFDictionaryGetCount((CFDictionaryRef)self);
+    const void **keys = malloc(2 * count * sizeof(void *) + 1);
+    CFDictionaryGetKeysAndValues((CFDictionaryRef)self, keys, keys + count);
+    BOOL stop = 0;
+    for (CFIndex i = 0; i < count && !stop; i++) block((id)keys[i], (id)keys[count + i], &stop);
+    free(keys);
+}
+
+- (void)enumerateKeysAndObjectsWithOptions:(unsigned long)options usingBlock:(void (^)(id, id, BOOL *))block
+{
+    [self enumerateKeysAndObjectsUsingBlock:block];
 }
 
 - (void)getObjects:(id *)a0 andKeys:(id *)a1

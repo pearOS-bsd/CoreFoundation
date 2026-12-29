@@ -150,6 +150,14 @@ int main(void) {
         CFBundleRef cached = CFBundleCreate(NULL, (CFURLRef)[NSURL fileURLWithPath:@"/System/Library/Frameworks/Security.framework"]);
         CFURLRef executable = CFBundleCopyExecutableURL(cached);
         printf("cached framework: %d %d\n", executable != NULL, CFBundleLoadExecutable(cached));
+        // a CFDictionary without key callbacks holds numbers as keys (AppKit's drag manager): enumerating it must not retain them
+        CFMutableDictionaryRef raw = CFDictionaryCreateMutable(NULL, 0, NULL, &kCFTypeDictionaryValueCallBacks);
+        CFDictionarySetValue(raw, (const void *)5, CFSTR("five"));
+        [(NSDictionary *)raw enumerateKeysAndObjectsUsingBlock:^(id key, id value, BOOL *stop) { printf("raw key: %lu %s\n", (unsigned long)key, [value UTF8String]); }];
+        NSUInteger numbers = 0;
+        for (id key in (NSDictionary *)raw) numbers += (NSUInteger)key;
+        printf("raw keys: %lu\n", (unsigned long)numbers);
+        CFRelease(raw);
         NSMutableCharacterSet *set = [[NSCharacterSet decimalDigitCharacterSet] mutableCopy];
         printf("character set: %d %d\n", [set characterIsMember:'7'], [set isSupersetOfSet:[NSCharacterSet characterSetWithCharactersInString:@"123"]]);
     }
