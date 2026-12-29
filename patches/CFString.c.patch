@@ -1,8 +1,3 @@
-# pearOS changes to CFString.c of CoreFoundation (swift-corelibs-foundation swift-6.0-RELEASE): the largest size of a multi-byte encoding as macOS answers it.
-# The patched file is a derived work: Apache License v2.0 with Runtime Library Exception.
-# Replace and append take the characters of a foreign (Objective-C) string through its methods.
-# So do CFStringGetCString and CFStringGetBytes.
-# Tagged pointer strings come out of the immutable creation funnel; private string calls of Foundation at the end.
 --- CFString.c
 +++ CFString.c
 @@ -60,6 +60,10 @@
@@ -146,7 +141,7 @@
  
      __CFAssertIsString(str);
  
-@@ -7935,3 +8002,48 @@
+@@ -7935,3 +8002,54 @@
  #undef HANGUL_VCOUNT
  #undef HANGUL_TCOUNT
  #undef HANGUL_NCOUNT
@@ -194,4 +189,10 @@
 +    if (__CFStringAppendFormatCore(output, copyDesc, contextDesc, options, stringsDict, expected, format, 0, NULL, 0, args, NULL, error)) result = CFStringCreateCopy(alloc, output);
 +    CFRelease(output);
 +    return result;
++}
++
++// pearOS: the cluster folding, for _CFStringCompareForHFS (src/CFPearHFS.c)
++CF_PRIVATE CFIndex _CFPearFoldCluster(UTF32Char character, CFStringInlineBuffer *buffer, CFIndex index, UTF32Char *out, CFIndex max, CFIndex *consumed) {
++    bool small = false;
++    return __CFStringFoldCharacterClusterAtIndex(character, buffer, index, kCFCompareNonliteral, NULL, out, max, consumed, &small);
 +}

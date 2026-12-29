@@ -5,6 +5,7 @@ Everything under `upstream/` is unmodified source of other open projects, copied
 | folder | origin | commit | licence | files |
 |---|---|---|---|---|
 | `upstream/CF` | apple-oss-distributions/CF | `dc54c6b` | APSL 2.0 (CF of 2021, the last published) | 166 (5259 KB) |
+| `upstream/hfs` | apple-oss-distributions/hfs, `lib_fsck_hfs/dfalib/CaseFolding.h` (the case folding table of `_CFStringCompareForHFS`) | `d1bac2f` | APSL 1.1 (header), APPLE_LICENSE | 2 |
 | `upstream/ravynos-CoreFoundation` | ravynsoft/ravynos Frameworks/CoreFoundation | `60aa4ff4` | APSL 2.0 (CFLite) with ravynOS changes | 173 (5285 KB) |
 | `upstream/swift-corelibs-corefoundation` | swiftlang/swift-corelibs-foundation, `Sources/CoreFoundation` (copied from pearOS-bsd/reef-src) | `swift-6.0-RELEASE` / `59e67895` | Apache-2.0 with Runtime Library Exception | one file over 1 MB kept (the build needs it: `CFUniCharBitmapData.inc.h`) |
 | `upstream/swift-foundation-icu` | swiftlang/swift-foundation-icu, ICU 74 headers (copied from reef-src) | `swift-6.0-RELEASE` / `be50023b` | Unicode licence (ICU) in each header; package Apache-2.0 | headers only |
