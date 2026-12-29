@@ -25,6 +25,8 @@
 #include <stdio.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
+#include <mach/message.h>
+extern CFStringRef _CFPreferencesGetByHostIdentifierString(void);
 
 typedef void *xpc_t;
 extern xpc_t xpc_dictionary_create(const char *const *, const xpc_t *, size_t);
@@ -91,6 +93,7 @@ struct source {
     uint32_t *slot;
     Boolean observed;
     int protectionClass;	// data protection class of the file; 0: none asked for
+    Boolean noDaemonCache, restricted;	// asked for by _CFPreferencesSetDaemonCacheEnabled / _CFPreferencesSetAccessRestricted
 };
 
 static pthread_mutex_t lock;
@@ -98,6 +101,8 @@ static struct source *sources;
 static xpc_t connections[2];
 static uint32_t *shmems[2];
 static dispatch_queue_t eventQueue;
+static Boolean forceReadOnly, forceDirect;	// _CFPrefsSetReadOnly, _CFPrefsSetDirectModeEnabled
+static CFStringRef impersonated;
 static CFMutableDictionaryRef volatiles;	// name -> dictionary
 static CFMutableDictionaryRef suites;	// application identifier -> array of suite names
 
@@ -131,6 +136,7 @@ static CFStringRef string(const char *c) { return c ? CFStringCreateWithCString(
 
 // the application's own domain: the bundle identifier of the main bundle, else the name of the program
 static CFStringRef ownIdentifier(void) {
+    if (impersonated) return impersonated;
     static CFStringRef identifier;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
@@ -239,6 +245,8 @@ static xpc_t message(struct source *s, int64_t operation) {
     setString(m, "CFPreferencesHostBundleIdentifier", ownIdentifier());
     if (CFEqual(s->domain, ownIdentifier())) xpc_dictionary_set_bool(m, "CFPreferencesCurrentApplicationDomain", true);
     if (s->container) setString(m, "CFPreferencesContainer", s->container);
+    if (s->noDaemonCache) xpc_dictionary_set_bool(m, "CFPreferencesAvoidCache", true);
+    if (s->restricted) xpc_dictionary_set_bool(m, "CFPreferencesRestrictedReadability", true);
     return m;
 }
 
@@ -294,7 +302,64 @@ static xpc_t request(struct source *s, xpc_t m) {
     return NULL;
 }
 
+// the file of a source, as cfprefsd names it: what a process in direct mode reads and writes itself
+static void addAll(const void *key, const void *value, void *into);
+static Boolean filePath(struct source *s, char *path, size_t size) {
+    char folder[1024] = "", domain[512] = "", host[64] = "";
+    if (s->anyUser) folder[0] = 0;
+    else {
+        struct passwd *p = NULL;
+        if (CFEqual(s->user, kCFPreferencesCurrentUser)) p = getpwuid(geteuid());
+        else {
+            char *u = cString(s->user);
+            p = getpwnam(u);
+            free(u);
+        }
+        if (!p) return false;
+        if (s->container) {
+            char *c = cString(s->container);
+            snprintf(folder, sizeof folder, "%s", c);
+            free(c);
+        } else snprintf(folder, sizeof folder, "%s", p->pw_dir);
+    }
+    if (CFEqual(s->domain, kCFPreferencesAnyApplication)) strcpy(domain, ".GlobalPreferences");
+    else if (!CFStringGetCString(s->domain, domain, sizeof domain, kCFStringEncodingUTF8)) return false;
+    if (domain[0] == '/') return snprintf(path, size, "%s.plist", domain) < (int)size;
+    if (s->byHost) {
+        char *h = cString(_CFPreferencesGetByHostIdentifierString());
+        snprintf(host, sizeof host, ".%s", h);
+        free(h);
+    }
+    return snprintf(path, size, "%s/Library/Preferences%s/%s%s.plist", folder, s->byHost ? "/ByHost" : "", domain, host) < (int)size;
+}
+
+static void loadFile(struct source *s) {
+    char path[1024];
+    if (s->dict) CFRelease(s->dict);
+    s->dict = CFDictionaryCreateMutable(NULL, 0, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+    s->slot = NULL;
+    int fd = filePath(s, path, sizeof path) ? open(path, O_RDONLY) : -1;
+    struct stat st;
+    if (fd >= 0 && !fstat(fd, &st) && st.st_size > 0) {
+        void *p = mmap(NULL, (size_t)st.st_size, PROT_READ, MAP_PRIVATE, fd, 0);
+        if (p != MAP_FAILED) {
+            CFDictionaryRef d = dictionaryFromBytes(p, (size_t)st.st_size);
+            if (d) {
+                CFRelease(s->dict);
+                s->dict = CFDictionaryCreateMutableCopy(NULL, 0, d);
+                CFRelease(d);
+            }
+            munmap(p, (size_t)st.st_size);
+        }
+    }
+    if (fd >= 0) close(fd);
+}
+
 static void load(struct source *s, Boolean synchronize) {
+    if (forceDirect) {
+        loadFile(s);
+        return;
+    }
     xpc_t m = message(s, 1);
     if (synchronize) {
         xpc_dictionary_set_bool(m, "CFPreferencesShouldWriteSynchronously", true);
@@ -569,8 +634,33 @@ EXPORT void _CFPrefsUnregisterUserDefaultsInstance(id instance) {
 
 // ---- reading and writing one source ----
 
+static void writeFile(struct source *s, CFDictionaryRef set, CFArrayRef remove) {
+    char path[1024];
+    if (!filePath(s, path, sizeof path)) return;
+    loadFile(s);
+    if (set) CFDictionaryApplyFunction(set, addAll, s->dict);
+    for (CFIndex i = 0; remove && i < CFArrayGetCount(remove); i++) CFDictionaryRemoveValue(s->dict, CFArrayGetValueAtIndex(remove, i));
+    CFDataRef data = CFPropertyListCreateData(NULL, s->dict, kCFPropertyListBinaryFormat_v1_0, 0, NULL);
+    if (!data) return;
+    makeDirectory(path);
+    char temporary[1100];
+    snprintf(temporary, sizeof temporary, "%s.XXXXXX", path);
+    int fd = mkstemp(temporary);
+    if (fd >= 0) {
+        Boolean whole = write(fd, CFDataGetBytePtr(data), (size_t)CFDataGetLength(data)) == CFDataGetLength(data);
+        close(fd);
+        if (!whole || rename(temporary, path)) unlink(temporary);
+    }
+    CFRelease(data);
+}
+
 static void writeKeys(struct source *s, CFDictionaryRef set, CFArrayRef remove) {	// the lock is held
     CFIndex n = set ? CFDictionaryGetCount(set) : 0, r = remove ? CFArrayGetCount(remove) : 0;
+    if (forceReadOnly) return;
+    if (forceDirect) {
+        writeFile(s, set, remove);
+        return;
+    }
     const void **keys = (const void **)malloc((n + r + 1) * sizeof(*keys)), **values = (const void **)calloc(n + r + 1, sizeof(*values));
     if (set) CFDictionaryGetKeysAndValues(set, keys, values);
     for (CFIndex i = 0; i < r; i++) keys[n + i] = CFArrayGetValueAtIndex(remove, i);
@@ -926,6 +1016,254 @@ EXPORT CFStringRef _CFPreferencesGetByHostIdentifierString(void) {
     return identifier;
 }
 EXPORT CFStringRef _CFXPreferencesGetByHostIdentifierString(void) { return _CFPreferencesGetByHostIdentifierString(); }
+
+// ---------------------------------------------------------------- modes of a process
+
+// every value is read again at its next use
+static void reset(void) {
+    LOCK();
+    for (struct source *s = sources; s; s = s->next) {
+        if (s->dict) CFRelease(s->dict);
+        s->dict = NULL;
+        s->slot = NULL;
+    }
+    UNLOCK();
+}
+EXPORT void CFPreferencesFlushCaches(void) { reset(); }
+EXPORT void _CFPrefsSetReadOnly(Boolean readOnly) { forceReadOnly = readOnly; }
+EXPORT void _CFPrefsSetDirectModeEnabled(Boolean direct) {
+    forceDirect = direct;
+    reset();
+}
+// the program answers for another application from here on (ViewBridge): its domain is the current application's
+EXPORT void _CFPrefsImpersonateApplicationWithIdentifierAndContainerDataPath(CFStringRef identifier, CFStringRef container) {
+    LOCK();
+    impersonated = identifier ? CFStringCreateCopy(NULL, identifier) : NULL;	// the old one may still be in use
+    UNLOCK();
+    reset();
+}
+EXPORT void _CFPrefsImpersonateApplicationWithIdentifierAndAuditToken(CFStringRef identifier, audit_token_t token) {
+    _CFPrefsImpersonateApplicationWithIdentifierAndContainerDataPath(identifier, NULL);
+}
+
+EXPORT CFPropertyListRef _CFPreferencesCopyValueNoCache(CFStringRef key, CFStringRef application, CFStringRef user, CFStringRef host) {
+    return _CFPreferencesCopyValueWithContainer(key, application, user, host, NULL);
+}
+
+// a value that is not merely registered
+EXPORT Boolean _CFPreferencesHasAppValue(CFStringRef key, CFStringRef application, CFStringRef container, CFURLRef configuration) {
+    if (!key) return false;
+    LOCK();
+    CFDictionaryRef arguments = (CFDictionaryRef)CFDictionaryGetValue(volatiles, CFSTR("NSArgumentDomain"));
+    Boolean found = arguments && CFDictionaryContainsKey(arguments, key);
+    if (!found) {
+        struct source *list[MAX_LIST];
+        int n = searchList(application, container, list);
+        for (int i = 0; i < n && !found; i++) found = CFDictionaryContainsKey(contents(list[i]), key);
+    }
+    UNLOCK();
+    return found;
+}
+
+EXPORT void _CFPreferencesSetDaemonCacheEnabled(CFStringRef application, CFStringRef user, CFStringRef host, CFStringRef container, Boolean enabled) {
+    LOCK();
+    struct source *s = source(application, user, host, container);
+    s->noDaemonCache = !enabled;
+    s->slot = NULL;
+    UNLOCK();
+}
+
+EXPORT void _CFPreferencesSetAccessRestricted(CFStringRef application, Boolean restricted) {
+    if (!application) return;
+    if (CFEqual(application, kCFPreferencesAnyApplication)) {
+        CFLog(kCFLogLevelError, CFSTR("Restricting access to any application is not allowed"));
+        return;
+    }
+    LOCK();
+    source(application, kCFPreferencesCurrentUser, kCFPreferencesAnyHost, NULL)->restricted = restricted;
+    source(application, kCFPreferencesCurrentUser, kCFPreferencesCurrentHost, NULL)->restricted = restricted;
+    UNLOCK();
+}
+
+// cfprefsd is told before a user's account goes away (operation 6)
+EXPORT void _CFPreferencesNotifyOfImpendingUserDeletion(CFStringRef user) {
+    if (!user) return;
+    LOCK();
+    xpc_t m = xpc_dictionary_create(NULL, NULL, 0);
+    xpc_dictionary_set_int64(m, "CFPreferencesOperation", 6);
+    setString(m, "CFPreferencesUser", user);
+    xpc_t reply = xpc_connection_send_message_with_reply_sync(connection(kRoleAgent), m);
+    xpc_release(m);
+    if (reply) xpc_release(reply);
+    UNLOCK();
+}
+
+// ---------------------------------------------------------------- notifications about changes made behind cfprefsd's back
+
+extern uint32_t notify_post(const char *);
+static void externalNotification(CFArrayRef domains, CFStringRef key, CFStringRef name, CFStringRef object, CFOptionFlags options) {
+    reset();
+    if (!domains) return;
+    const void *k = key, *v = domains;
+    CFDictionaryRef info = CFDictionaryCreate(NULL, &k, &v, 1, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+    CFNotificationCenterPostNotificationWithOptions(CFNotificationCenterGetDistributedCenter(), name, object, info, options);
+    CFRelease(info);
+}
+EXPORT void _CFPreferencesPostValuesChangedInDomains(CFArrayRef domains) {
+    externalNotification(domains, CFSTR("com.apple.CFPreferences.changedDomains"), CFSTR(""), CFSTR("com.apple.CFPreferences"), 1);
+    notify_post("com.apple.CFPreferences._domainsChangedExternally");
+}
+EXPORT void _CFPreferencesManagementStatusChangedForDomains(CFArrayRef domains) {
+    externalNotification(domains, CFSTR("com.apple.MCX.changedDomains"), CFSTR("com.apple.MCX._managementStatusChangedForDomains"), CFSTR("com.apple.MCX"), 3);
+    notify_post("com.apple.MCX._managementStatusChangedForDomains");
+    _CFPreferencesPostValuesChangedInDomains(domains);
+}
+
+// ---------------------------------------------------------------- managed preferences and lists of domains
+
+static Boolean managedPath(CFStringRef domain, CFStringRef user, Boolean byHost, char *path, size_t size) {
+    if (byHost) return false;
+    char name[512] = "", who[256] = "";
+    if (domain) {
+        if (CFEqual(domain, kCFPreferencesAnyApplication)) strcpy(name, ".GlobalPreferences");
+        else if (!CFStringGetCString(fixedDomain(domain), name, sizeof name, kCFStringEncodingUTF8)) return false;
+    }
+    if (user && CFEqual(user, kCFPreferencesCurrentUser)) {
+        struct passwd *p = getpwuid(geteuid());
+        if (!p) return false;
+        snprintf(who, sizeof who, "%s", p->pw_name);
+    } else if (user && !CFEqual(user, kCFPreferencesAnyUser) && !CFStringGetCString(user, who, sizeof who, kCFStringEncodingUTF8)) return false;
+    int n = snprintf(path, size, "/Library/Managed Preferences%s%s%s%s%s", *who ? "/" : "", who, *name ? "/" : "", name, *name ? ".plist" : "");
+    return n < (int)size;
+}
+EXPORT CFStringRef _CFPreferencesCopyPathForManagedDomain(CFStringRef domain, CFStringRef user, Boolean byHost) {
+    char path[1024];
+    return managedPath(domain, user, byHost, path, sizeof path) ? CFStringCreateWithFileSystemRepresentation(NULL, path) : NULL;
+}
+
+// <folder>/<domain>.plist becomes these values; no values: the file and the folder (when empty) go
+EXPORT Boolean _CFPreferencesWriteDomainDictionaryToPath(CFDictionaryRef values, CFStringRef folder, CFStringRef domain) {
+    if (!values) return false;
+    char path[1024];
+    CFStringRef full = CFStringCreateWithFormat(NULL, NULL, CFSTR("%@/%@%@"), folder, domain, CFSTR(".plist"));
+    Boolean ok = CFStringGetFileSystemRepresentation(full, path, sizeof path);
+    CFRelease(full);
+    if (ok && CFDictionaryGetCount(values)) {
+        CFDataRef data = CFPropertyListCreateData(NULL, values, kCFPropertyListBinaryFormat_v1_0, 0, NULL);
+        ok = false;
+        if (data) {
+            int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+            if (fd >= 0) {
+                ok = write(fd, CFDataGetBytePtr(data), (size_t)CFDataGetLength(data)) == CFDataGetLength(data);
+                close(fd);
+            }
+            CFRelease(data);
+        }
+    } else if (ok) {
+        ok = !unlink(path);
+        char *slash = strrchr(path, '/');
+        if (slash) {
+            *slash = 0;
+            rmdir(path);
+        }
+    }
+    CFArrayRef domains = CFArrayCreate(NULL, (const void **)&domain, 1, &kCFTypeArrayCallBacks);
+    _CFPreferencesManagementStatusChangedForDomains(domains);
+    CFRelease(domains);
+    return ok;
+}
+EXPORT Boolean _CFPreferencesWriteManagedDomain(CFDictionaryRef values, CFStringRef user, Boolean byHost, CFStringRef domain) {
+    char folder[1024];
+    if (!managedPath(NULL, user, byHost, folder, sizeof folder)) return false;
+    CFStringRef f = CFStringCreateWithFileSystemRepresentation(NULL, folder);
+    Boolean ok = _CFPreferencesWriteDomainDictionaryToPath(values, f, domain);
+    CFRelease(f);
+    return ok;
+}
+EXPORT Boolean _CFPreferencesWriteManagedDomainForUser(CFDictionaryRef values, CFStringRef user, CFStringRef domain) {
+    return _CFPreferencesWriteManagedDomain(values, user, false, domain);
+}
+
+// the domain names of the files of a folder that end as asked
+static void domainsIn(const char *folder, const char *suffix, void (^found)(CFStringRef)) {
+    DIR *d = opendir(folder);
+    for (struct dirent *e; d && (e = readdir(d));) {
+        size_t n = strlen(e->d_name), end = strlen(suffix);
+        if (n <= end || strcmp(e->d_name + n - end, suffix)) continue;
+        char name[1024];
+        snprintf(name, sizeof name, "%.*s", (int)(n - end), e->d_name);
+        CFStringRef s = strcmp(name, ".GlobalPreferences") ? string(name) : (CFStringRef)CFRetain(kCFPreferencesAnyApplication);
+        if (s) {
+            found(s);
+            CFRelease(s);
+        }
+    }
+    if (d) closedir(d);
+}
+
+// the current user's domains: name -> the preferences folders (of the containers and the ordinary one) that have a file of it
+EXPORT CFDictionaryRef _CFPreferencesCopyApplicationMap(CFStringRef user, CFStringRef host) {
+    struct passwd *p = getpwuid(geteuid());
+    if (!p || !user || !CFEqual(user, kCFPreferencesCurrentUser)) return NULL;
+    Boolean any = CFEqual(host, kCFPreferencesAnyHost), current = CFEqual(host, kCFPreferencesCurrentHost);
+    const char *tail = any ? "Library/Preferences" : "Library/Preferences/ByHost";
+    char suffix[80] = ".plist";
+    if (current) {
+        char *h = cString(_CFPreferencesGetByHostIdentifierString());
+        snprintf(suffix, sizeof suffix, ".%s.plist", h);
+        free(h);
+    }
+    CFMutableDictionaryRef map = CFDictionaryCreateMutable(NULL, 0, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+    const char *ending = suffix;
+    void (^take)(const char *) = ^(const char *folder) {
+        CFURLRef url = CFURLCreateFromFileSystemRepresentation(NULL, (const UInt8 *)folder, (CFIndex)strlen(folder), true);
+        domainsIn(folder, ending, ^(CFStringRef domain) {
+            CFMutableArrayRef a = (CFMutableArrayRef)CFDictionaryGetValue(map, domain);
+            if (!a) {
+                a = CFArrayCreateMutable(NULL, 0, &kCFTypeArrayCallBacks);
+                CFDictionarySetValue(map, domain, a);
+                CFRelease(a);
+            }
+            CFArrayAppendValue(a, url);
+        });
+        CFRelease(url);
+    };
+    char folder[1024];
+    if (any || current) {
+        char containers[1024];
+        snprintf(containers, sizeof containers, "%s/Library/Containers", p->pw_dir);
+        DIR *d = opendir(containers);
+        for (struct dirent *e; d && (e = readdir(d));)
+            if (e->d_name[0] != '.') {
+                snprintf(folder, sizeof folder, "%s/%s/Data/%s", containers, e->d_name, tail);
+                take(folder);
+            }
+        if (d) closedir(d);
+    }
+    snprintf(folder, sizeof folder, "%s/%s", p->pw_dir, tail);
+    take(folder);
+    return map;
+}
+
+// the preferences folder of an application's container, when the application has its file there
+EXPORT CFURLRef _CFPreferencesCopyInUseContainerURLMatchingApplication(CFStringRef application, CFStringRef user, CFStringRef host) {
+    struct passwd *p = getpwuid(geteuid());
+    if (!p || !user || !CFEqual(user, kCFPreferencesCurrentUser) || !application || CFEqual(application, kCFPreferencesCurrentApplication) ||
+        CFEqual(application, kCFPreferencesAnyApplication) || CFStringHasPrefix(application, CFSTR("/")))
+        return NULL;
+    Boolean current = CFEqual(host, kCFPreferencesCurrentHost);
+    char name[512], folder[1100], file[1700], suffix[80] = ".plist";
+    if (!CFStringGetCString(application, name, sizeof name, kCFStringEncodingUTF8)) return NULL;
+    if (current) {
+        char *h = cString(_CFPreferencesGetByHostIdentifierString());
+        snprintf(suffix, sizeof suffix, ".%s.plist", h);
+        free(h);
+    }
+    snprintf(folder, sizeof folder, "%s/Library/Containers/%s/Data/Library/Preferences%s", p->pw_dir, name, current ? "/ByHost" : "");
+    snprintf(file, sizeof file, "%s/%s%s", folder, name, suffix);
+    if (access(file, F_OK)) return NULL;
+    return CFURLCreateFromFileSystemRepresentation(NULL, (const UInt8 *)folder, (CFIndex)strlen(folder), true);
+}
 
 // the slot of the runtime's class table that the 6.0 base gives its preference domains; no object of it is made here
 const CFRuntimeClass __CFPreferencesDomainClass = { 0, "CFPreferencesDomain", NULL, NULL, NULL, NULL, NULL, NULL, NULL };
