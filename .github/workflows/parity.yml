@@ -96,6 +96,11 @@ jobs:
             defaults write org.pearos.kvo name theirs; wait $p; }
           run apple ""; run ours "$PWD/fw"
           diff kvo-apple.txt kvo-ours.txt
+      # a Cocoa application reaches applicationDidFinishLaunching on ours, started directly and by LaunchServices
+      - name: Cocoa launch
+        if: always() && matrix.variant == 'foundation'
+        timeout-minutes: 5
+        run: sh tests/launch/run.sh "$PWD/fw"
       - name: Crash reports
         if: always()
         run: |

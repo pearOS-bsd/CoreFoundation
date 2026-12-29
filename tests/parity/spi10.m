@@ -1,0 +1,116 @@
+// SPDX-License-Identifier: BSD-2-Clause
+// What Apple's frameworks need from CoreFoundation to start a Cocoa program: same output with Apple's CoreFoundation and ours.
+#import <Foundation/Foundation.h>
+#include <objc/runtime.h>
+#include <objc/message.h>
+#include <dlfcn.h>
+#include <unistd.h>
+
+extern CFOptionFlags CFRunLoopGetRunOptions(void);
+extern SInt32 CFRunLoopRunInModeWithOptions(CFStringRef mode, CFTimeInterval seconds, CFOptionFlags options);
+extern id objc_initWeak(id *location, id value);
+extern id objc_loadWeakRetained(id *location);
+extern void objc_destroyWeak(id *location);
+
+static void timer(CFRunLoopTimerRef t, void *info) { printf("%s options: %lu\n", (const char *)info, CFRunLoopGetRunOptions() & 3); }
+static void addTimer(const char *label) {
+    CFRunLoopTimerContext c = { 0, (void *)label };
+    CFRunLoopTimerRef t = CFRunLoopTimerCreate(NULL, CFAbsoluteTimeGetCurrent() + 0.01, 0, 0, 0, timer, &c);
+    CFRunLoopAddTimer(CFRunLoopGetCurrent(), t, kCFRunLoopDefaultMode);
+    CFRelease(t);
+}
+
+// a string, an array and an attributed string that are not CoreFoundation's own
+@interface Items : NSArray @end
+@implementation Items
+- (NSUInteger)count { return 2; }
+- (id)objectAtIndex:(NSUInteger)i { return i ? @"second" : @"first"; }
+@end
+
+@interface Text : NSAttributedString @end
+@implementation Text
+- (NSString *)string { return @"hello world"; }
+- (NSDictionary *)attributesAtIndex:(NSUInteger)i effectiveRange:(NSRangePointer)r {
+    if (r) *r = NSMakeRange(0, 11);
+    return @{ @"key" : @"value" };
+}
+@end
+
+@interface Stand : NSProxy @end
+@implementation Stand
++ (id)make { return NSAllocateObject(self, 0, NULL); }
+@end
+
+static int deallocated;
+@interface Watched : NSObject @end
+@implementation Watched
+- (void)dealloc { deallocated++; [super dealloc]; }
+@end
+
+static void weakTo(const char *label, CFTypeRef o) {
+    static char key;
+    id weak = nil;
+    int before = deallocated;
+    @autoreleasepool {
+        id value = [Watched new];
+        objc_setAssociatedObject((id)o, &key, value, OBJC_ASSOCIATION_RETAIN);
+        [value release];
+        objc_initWeak(&weak, (id)o);
+        id strong = objc_loadWeakRetained(&weak);
+        printf("%s weak while alive: %d\n", label, strong == (id)o);
+        [strong release];
+        CFRelease(o);
+    }
+    id after = objc_loadWeakRetained(&weak);
+    printf("%s weak after release: %d, associated object freed: %d\n", label, after == nil, deallocated - before);
+    objc_destroyWeak(&weak);
+}
+
+int main(void) {
+    alarm(60);
+    setvbuf(stdout, NULL, _IONBF, 0);
+    Dl_info info;
+    if (dladdr((void *)CFRetain, &info)) fprintf(stderr, "CoreFoundation in use: %s\n", info.dli_fname);
+    @autoreleasepool {
+        printf("outside options: %lu\n", CFRunLoopGetRunOptions() & 3);
+        addTimer("RunInMode");
+        CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.05, false);
+        for (unsigned long o = 0; o < 4; o++) {
+            addTimer("RunInModeWithOptions");
+            CFRunLoopRunInModeWithOptions(kCFRunLoopDefaultMode, 0.05, o);
+        }
+
+        NSRunLoop *loop = [NSRunLoop currentRunLoop];
+        printf("run loop: %d %d %d\n", [loop getCFRunLoop] == CFRunLoopGetCurrent(), loop == [NSRunLoop currentRunLoop], loop == [NSRunLoop mainRunLoop]);
+        printf("run loop size: %zu\n", class_getInstanceSize([NSRunLoop class]));
+
+        Items *items = [Items new];
+        printf("array: %ld %s\n", CFArrayGetCount((CFArrayRef)items), [(id)CFArrayGetValueAtIndex((CFArrayRef)items, 1) UTF8String]);
+
+        CFAttributedStringRef text = (CFAttributedStringRef)[Text new];
+        CFAttributedStringRef copy = CFAttributedStringCreateCopy(NULL, text);
+        CFAttributedStringRef part = CFAttributedStringCreateWithSubstring(NULL, text, CFRangeMake(6, 5));
+        CFMutableAttributedStringRef mutable = CFAttributedStringCreateMutableCopy(NULL, 0, text);
+        CFAttributedStringRef all[] = { copy, part, mutable };
+        for (int i = 0; i < 3; i++)
+            printf("attributed %d: %s %s\n", i, [(NSString *)CFAttributedStringGetString(all[i]) UTF8String],
+                [[(NSDictionary *)CFAttributedStringGetAttributes(all[i], 0, NULL) objectForKey:@"key"] UTF8String]);
+
+        weakTo("array", CFArrayCreateMutable(NULL, 0, &kCFTypeArrayCallBacks));
+        weakTo("string", CFStringCreateMutable(NULL, 0));
+        weakTo("uuid", CFUUIDCreate(NULL));
+
+        @autoreleasepool { [[Stand make] autorelease]; }
+        printf("proxy autorelease: done\n");
+
+        NSCache *cache = [NSCache new];
+        ((void (*)(id, SEL, NSUInteger))objc_msgSend)(cache, sel_registerName("setMinimumObjectCount:"), 5);
+        printf("cache: %lu\n", ((NSUInteger (*)(id, SEL))objc_msgSend)(cache, sel_registerName("minimumObjectCount")));
+
+        id date = ((id (*)(id, SEL, id))objc_msgSend)([NSDate class], sel_registerName("dateWithString:"), @"2020-03-04 05:06:07 +0200");
+        printf("date: %.0f\n", [date timeIntervalSince1970]);
+        NSMutableCharacterSet *set = [[NSCharacterSet decimalDigitCharacterSet] mutableCopy];
+        printf("character set: %d %d\n", [set characterIsMember:'7'], [set isSupersetOfSet:[NSCharacterSet characterSetWithCharactersInString:@"123"]]);
+    }
+    return 0;
+}
