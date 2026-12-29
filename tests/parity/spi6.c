@@ -102,9 +102,13 @@ int main(void) {
     print("read only write", CFPreferencesCopyAppValue(CFSTR("ro"), APP));
     _CFPrefsSetReadOnly(false);
     CFPreferencesAppSynchronize(APP);
-    sleep(2);
+    // what direct mode reads depends on when the daemon wrote the file, so only its own write is read back
     _CFPrefsSetDirectModeEnabled(true);
-    print("direct mode", CFPreferencesCopyAppValue(CFSTR("k"), APP));
+    CFPreferencesSetAppValue(CFSTR("direct"), n, APP);
+    CFPreferencesAppSynchronize(APP);
+    print("direct mode", CFPreferencesCopyAppValue(CFSTR("direct"), APP));
+    CFPreferencesSetAppValue(CFSTR("direct"), NULL, APP);
+    CFPreferencesAppSynchronize(APP);
     _CFPrefsSetDirectModeEnabled(false);
     CFPreferencesSetAppValue(CFSTR("k"), NULL, APP);
     CFPreferencesSetAppValue(CFSTR("ro"), NULL, APP);
