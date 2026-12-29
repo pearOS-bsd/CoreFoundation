@@ -104,7 +104,14 @@ DISPLAY(localizedStringForQuotationEndDelimiter, kCFLocaleQuotationEndDelimiterK
 DISPLAY(localizedStringForAlternateQuotationBeginDelimiter, kCFLocaleAlternateQuotationBeginDelimiterKey)
 DISPLAY(localizedStringForAlternateQuotationEndDelimiter, kCFLocaleAlternateQuotationEndDelimiterKey)
 
-- (BOOL)isEqual:(id)o { return o && CFEqual(self, o); }
+// Not CFEqual(self, o): Foundation's locales are subclasses, CFEqual would send isEqual: to them and come back here.
+// (Our CF locales are __NSCFLocale, which has its own isEqual:.)
+- (BOOL)isEqual:(id)o {
+    if (o == self) return 1;
+    if (!o || ![o isKindOfClass:[NSLocale class]]) return 0;
+    CFStringRef mine = (CFStringRef)[self localeIdentifier], theirs = (CFStringRef)[(NSLocale *)o localeIdentifier];
+    return mine && theirs && CFEqual(mine, theirs);
+}
 - (unsigned long)hash { return CFHash((CFStringRef)[self localeIdentifier]); }
 - (void)encodeWithCoder:(id)coder { }
 - (id)initWithCoder:(id)coder { [self release]; return nil; }

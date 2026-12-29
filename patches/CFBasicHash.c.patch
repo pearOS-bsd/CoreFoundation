@@ -1,0 +1,23 @@
+--- CFBasicHash.c
++++ CFBasicHash.c
+@@ -916,7 +916,9 @@
+ }
+ 
+ CF_PRIVATE CFBasicHashBucket CFBasicHashFindBucket(CFConstBasicHashRef ht, uintptr_t stack_key) {
+-    if (__CFBasicHashSubABZero == stack_key || __CFBasicHashSubABOne == stack_key) {
++    // pearOS: looking up NULL in a collection of CF objects finds nothing, as on the Mac (libFontParser does it); CFHash(NULL) traps
++    if (__CFBasicHashSubABZero == stack_key || __CFBasicHashSubABOne == stack_key
++        || (0 == stack_key && CFBasicHashGetPtrAtIndex(ht->bits.__khas) == (void *)CFHash)) {
+         CFBasicHashBucket result = {kCFNotFound, 0UL, 0UL, 0};
+         return result;
+     }
+@@ -959,7 +961,8 @@
+ }
+ 
+ CF_PRIVATE CFIndex CFBasicHashGetCountOfKey(CFConstBasicHashRef ht, uintptr_t stack_key) {
+-    if (__CFBasicHashSubABZero == stack_key || __CFBasicHashSubABOne == stack_key) {
++    if (__CFBasicHashSubABZero == stack_key || __CFBasicHashSubABOne == stack_key
++        || (0 == stack_key && CFBasicHashGetPtrAtIndex(ht->bits.__khas) == (void *)CFHash)) {
+         return 0L;
+     }
+     if (0L == ht->bits.used_buckets) {
