@@ -109,6 +109,26 @@ int main(void) {
 
         id date = ((id (*)(id, SEL, id))objc_msgSend)([NSDate class], sel_registerName("dateWithString:"), @"2020-03-04 05:06:07 +0200");
         printf("date: %.0f\n", [date timeIntervalSince1970]);
+        NSLocale *us = [NSLocale localeWithLocaleIdentifier:@"en_US"];
+        printf("locale: %d %d %d\n", CFEqual((CFTypeRef)us, (CFTypeRef)[NSLocale localeWithLocaleIdentifier:@"en_US"]),
+            CFEqual((CFTypeRef)us, (CFTypeRef)[NSLocale localeWithLocaleIdentifier:@"fr_FR"]),
+            CFEqual((CFTypeRef)[NSLocale autoupdatingCurrentLocale], (CFTypeRef)[NSLocale autoupdatingCurrentLocale]));
+        CFMutableDictionaryRef dict = CFDictionaryCreateMutable(NULL, 0, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+        CFDictionarySetValue(dict, CFSTR("a"), CFSTR("b"));
+        const void *found;
+        printf("NULL key: %d %d %d\n", CFDictionaryGetValue(dict, NULL) == NULL, CFDictionaryContainsKey(dict, NULL), CFDictionaryGetValueIfPresent(dict, NULL, &found));
+        // a .loctable: how Apple's frameworks carry their localized strings
+        NSString *dir = [NSTemporaryDirectory() stringByAppendingPathComponent:[NSString stringWithFormat:@"spi10-%d.bundle", getpid()]];
+        NSString *resources = [dir stringByAppendingPathComponent:@"Contents/Resources"];
+        [[NSFileManager defaultManager] createDirectoryAtPath:resources withIntermediateDirectories:YES attributes:nil error:NULL];
+        [@{ @"en" : @{ @"key" : @"value in English" }, @"fr" : @{ @"key" : @"valeur" }, @"LocProvenance" : @{} }
+            writeToFile:[resources stringByAppendingPathComponent:@"Words.loctable"] atomically:NO];
+        CFURLRef url = (CFURLRef)[NSURL fileURLWithPath:dir];
+        CFBundleRef bundle = CFBundleCreate(NULL, url);
+        CFStringRef a = CFBundleCopyLocalizedString(bundle, CFSTR("key"), CFSTR("none"), CFSTR("Words"));
+        CFStringRef b = CFBundleCopyLocalizedString(bundle, CFSTR("absent"), CFSTR("none"), CFSTR("Words"));
+        printf("loctable: %s, %s\n", [(NSString *)a UTF8String], [(NSString *)b UTF8String]);
+        [[NSFileManager defaultManager] removeItemAtPath:dir error:NULL];
         NSMutableCharacterSet *set = [[NSCharacterSet decimalDigitCharacterSet] mutableCopy];
         printf("character set: %d %d\n", [set characterIsMember:'7'], [set isSupersetOfSet:[NSCharacterSet characterSetWithCharactersInString:@"123"]]);
     }
