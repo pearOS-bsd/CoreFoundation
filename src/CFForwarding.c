@@ -404,6 +404,12 @@ __attribute__((used, noinline)) static void *reefForwarding(struct ReefFrame *fr
     int slot = stret != 0;
     void *receiver = (void *)frame->integers[slot];
     void *selector = (void *)frame->integers[slot + 1];
+    // NSZombieEnabled: Foundation gives a freed object a copy of the class _NSZombie_, which answers nothing
+    const char *className = object_getClassName(receiver);
+    if (strncmp(className, "_NSZombie_", 10) == 0) {
+        fprintf(stderr, "*** -[%s %s]: message sent to deallocated instance %p\n", className + 10, sel_getName(selector), receiver);
+        __builtin_trap();
+    }
     SEL forwardingTarget = sel_registerName("forwardingTargetForSelector:");
     if (class_respondsToSelector(object_getClass(receiver), forwardingTarget)) {
         void *target = MSG(void *, receiver, "forwardingTargetForSelector:", selector);
@@ -536,5 +542,6 @@ void *__NSMakeSpecialForwardingCaptureBlock(const char *types, void *handler) {
     block[3] = descriptor;
     block[4] = objc_retain(signature);
     block[5] = _Block_copy(handler);
-    return objc_autorelease(block);
+    // the caller owns the block, as Apple's (Foundation makes the reply blocks of NSXPCConnection here and releases them)
+    return block;
 }
