@@ -199,3 +199,11 @@ PEAR_CONSTANT_OBJECT
 PEAR_CONSTANT_OBJECT
 - (double)timeIntervalSinceReferenceDate { return _ti; }
 @end
+
+// ---------------------------------------------------------------- zombies
+
+// Foundation's NSDeallocateObject copies this class for a freed object when NSZombieEnabled is set; without it, it crashes there.
+__attribute__((objc_root_class)) @interface _NSZombie_ { Class isa; } @end
+@implementation _NSZombie_
++ (void)initialize {}
+@end
