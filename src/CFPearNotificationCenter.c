@@ -12,7 +12,7 @@
 // The handler of a registration is two words, what they hold depends on the option bits (HandlerCopy and the call out of Apple's):
 //   0x20000 {block, NSOperationQueue}   0x40000 {selector, 0}   0x80000 {CFNotificationCallback, 0}
 // Not done: the registrar as separate functions (_CFXNotificationRegistrar*, used by no image but distnoted), the sandbox checks, the
-// "deliver immediately" preference of the process, re-registration on a session change (_CFXNotificationResetSessionForTask).
+// "deliver immediately" preference of the process.
 #include <CoreFoundation/CoreFoundation.h>
 #include "CFInternal.h"
 #include "CFRuntime_Internal.h"
@@ -70,6 +70,7 @@ extern void xpc_release(xpc_t o);
 extern xpc_t xpc_connection_create_mach_service(const char *name, dispatch_queue_t queue, uint64_t flags);
 extern void xpc_connection_set_event_handler(xpc_t c, void (^handler)(xpc_t));
 extern void xpc_connection_activate(xpc_t c);
+extern void xpc_connection_cancel(xpc_t c);
 extern void xpc_connection_send_message(xpc_t c, xpc_t message);
 
 #define kAnyIndex ((CFIndex)-1)
@@ -432,6 +433,45 @@ CFNotificationCenterRef _CFXNotificationGetHostCenter(void) { return CFNotificat
 
 void _CFNotificationCenterInitializeDependentNotificationIfNecessary(CFStringRef name);
 
+static void sendRegister(center_t c, CFStringRef name, const void *object, uint64_t options, uint64_t token) {
+    if (!object || CFGetTypeID(object) != CFStringGetTypeID()) return;
+    char *n = cString(name), *o = cString((CFStringRef)object);
+    xpc_t m = xpc_dictionary_create(NULL, NULL, 0);
+    xpc_dictionary_set_string(m, "method", "register");
+    xpc_dictionary_set_uint64(m, "version", 1);
+    xpc_dictionary_set_string(m, "name", n);
+    xpc_dictionary_set_string(m, "object", o);
+    xpc_dictionary_set_uint64(m, "options", options & ~(uint64_t)(0x2000 | kOptWeakObserver));
+    xpc_dictionary_set_uint64(m, "token", token);
+    const char *path = _CFProcessPath();
+    xpc_dictionary_set_string(m, "pn", path ? path : "");
+    xpc_connection_send_message(c->connection, m);
+    xpc_release(m);
+    free(o);
+    free(n);
+}
+
+// the session changed (loginwindow): a new connection to its distnoted, every registration made again, preferences read again
+void _CFXNotificationResetSessionForTask(CFNotificationCenterRef center) {
+    center_t c = (center_t)center;
+    if (!c || c->type != kTypeDistributed) return;
+    pthread_mutex_lock(&c->lock);
+    xpc_t old = c->connection;
+    c->connection = NULL;
+    setupConnection(c, &_kCFXNotificationConfigurationStandardDistributedConfiguration);
+    for (CFIndex i = 0; c->connection && i < c->count; i++) {
+        struct registration *r = c->slots[i];
+        if (r->token) sendRegister(c, r->name ? r->name : kCFNotificationAnyName, r->object ? r->object : kCFNotificationAnyObject, r->options, r->token);
+    }
+    pthread_mutex_unlock(&c->lock);
+    if (old) {
+        xpc_connection_cancel(old);
+        xpc_release(old);
+    }
+    extern void CFPreferencesFlushCaches(void);
+    CFPreferencesFlushCaches();
+}
+
 uint64_t _CFXNotificationRegisterObserver(CFNotificationCenterRef center, CFStringRef name, const void *object, uint64_t options, const void *observer, struct _CFXNotificationHandler handler) {
     center_t c = (center_t)center;
     if (!c || !name || !object || !(options & (kOptBlock | kOptSelector | kOptFunction))) HALT;
@@ -479,23 +519,7 @@ uint64_t _CFXNotificationRegisterObserver(CFNotificationCenterRef center, CFStri
         pthread_mutex_unlock(&c->lock);
         if (status) token = 0;
     } else if (c->type == kTypeDistributed && c->connection) {
-        char *n = cString(anyName ? kCFNotificationAnyName : name);
-        char *o = CFGetTypeID(object) == CFStringGetTypeID() ? cString((CFStringRef)object) : NULL;
-        if (o) {
-            xpc_t m = xpc_dictionary_create(NULL, NULL, 0);
-            xpc_dictionary_set_string(m, "method", "register");
-            xpc_dictionary_set_uint64(m, "version", 1);
-            xpc_dictionary_set_string(m, "name", n);
-            xpc_dictionary_set_string(m, "object", o);
-            xpc_dictionary_set_uint64(m, "options", options & ~(uint64_t)(0x2000 | kOptWeakObserver));
-            xpc_dictionary_set_uint64(m, "token", token);
-            const char *path = _CFProcessPath();
-            xpc_dictionary_set_string(m, "pn", path ? path : "");
-            xpc_connection_send_message(c->connection, m);
-            xpc_release(m);
-            free(o);
-        }
-        free(n);
+        sendRegister(c, anyName ? kCFNotificationAnyName : name, object, options, token);
     }
     objc_autoreleasePoolPop(pool);
     return token;

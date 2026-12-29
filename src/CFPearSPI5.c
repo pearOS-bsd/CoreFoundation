@@ -231,3 +231,10 @@ EXPORT void __CFRunLoopEnableAuxiliaryAppNapNotifications(void (^block)(void)) {
     if (kept) Block_release(kept);
     kept = block ? Block_copy(block) : NULL;
 }
+
+// ---------------------------------------------------------------- strings of a validated format
+
+extern CFStringRef _CFStringCreateStringWithValidatedFormatAuxWithDesc(CFAllocatorRef, void *, void *, CFDictionaryRef, CFDictionaryRef, CFStringRef, CFStringRef, va_list, CFErrorRef *);
+EXPORT CFStringRef CFStringCreateStringWithValidatedFormatAndArguments(CFAllocatorRef allocator, CFDictionaryRef options, CFStringRef expected, CFStringRef format, va_list arguments, CFErrorRef *error) {
+    return _CFStringCreateStringWithValidatedFormatAuxWithDesc(allocator, NULL, NULL, options, NULL, expected, format, arguments, error);
+}

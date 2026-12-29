@@ -1,9 +1,27 @@
-# Reef's changes to CFRunLoop.c of CoreFoundation (swift-corelibs-foundation swift-6.0-RELEASE).
-# The patched file is a derived work: Apache License v2.0 with Runtime Library Exception, see upstream/corefoundation/LICENSE.
-# Written from the published binary. SPDX-License-Identifier: Apache-2.0 WITH Swift-exception
 --- CFRunLoop.c
 +++ CFRunLoop.c
-@@ -2816,6 +2816,21 @@
+@@ -1338,6 +1338,11 @@
+ /* Bit 0 of the base reserved bits is used for firing state */
+ /* Bit 1 of the base reserved bits is used for repeats state */
+ 
++// pearOS: an observer that may be called again from its own callout
++CF_EXPORT void _CFRunLoopObserverSetRecursive(CFRunLoopObserverRef rlo, Boolean recursive) {
++    __CFRuntimeSetFlag(rlo, 2, recursive ? true : false);
++}
++
+ CF_INLINE Boolean __CFRunLoopObserverIsFiring(CFRunLoopObserverRef rlo) {
+     return __CFRuntimeGetFlag(rlo, 0);
+ }
+@@ -2099,7 +2104,7 @@
+     CFIndex obs_cnt = 0;
+     for (CFIndex idx = 0; idx < cnt; idx++) {
+         CFRunLoopObserverRef rlo = (CFRunLoopObserverRef)CFArrayGetValueAtIndex(rlm->_observers, idx);
+-        if (0 != (rlo->_activities & activity) && __CFIsValid(rlo) && !__CFRunLoopObserverIsFiring(rlo)) {
++        if (0 != (rlo->_activities & activity) && __CFIsValid(rlo) && (!__CFRunLoopObserverIsFiring(rlo) || __CFRuntimeGetFlag(rlo, 2))) {
+             collectedObservers[obs_cnt++] = (CFRunLoopObserverRef)CFRetain(rlo);
+         }
+     }
+@@ -2816,6 +2821,21 @@
      }
  }
  
@@ -25,7 +43,7 @@
  // pass in either a portSet or onePort. portSet is an epollfd, onePort is either a timerfd or an eventfd.
  // TODO: Better error handling. What should happen if we get an error on a file descriptor?
  static Boolean __CFRunLoopServiceFileDescriptors(__CFPortSet portSet, __CFPort onePort, uint64_t timeout, int *livePort) {
-@@ -2850,6 +2865,9 @@
+@@ -2850,6 +2870,9 @@
          awokenFd = event.data.fd;
      }
      
@@ -35,7 +53,7 @@
      // Now we acknowledge the wakeup. awokenFd is an eventfd (or possibly a
      // timerfd ?). In either case, we read an 8-byte integer, as per eventfd(2)
      // and timerfd_create(2).
-@@ -2864,8 +2882,7 @@
+@@ -2864,8 +2887,7 @@
          return false;
      }
      

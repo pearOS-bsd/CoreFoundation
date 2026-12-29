@@ -1,0 +1,25 @@
+--- CFBundle_Main.c
++++ CFBundle_Main.c
+@@ -176,3 +176,22 @@
+     _CFMutexUnlock(&_mainBundleLock);
+     return mainBundle;
+ }
++
++// pearOS: another bundle is the main one from here on (ViewBridge); its executable stays the process's own
++CF_EXPORT void _CFBundleSetMainBundle(CFBundleRef bundle) {
++    _CFMutexLock(&_mainBundleLock);
++    CFBundleRef old = _mainBundle;
++    _initedMainBundle = true;
++    _mainBundle = (CFBundleRef)CFRetain(bundle);
++    CFBundleGetInfoDictionary(_mainBundle);
++    CFMutableDictionaryRef info = CFDictionaryCreateMutableCopy(kCFAllocatorDefault, 0, _mainBundle->_infoDict);
++    CFRelease(_mainBundle->_infoDict);
++    _mainBundle->_infoDict = info;
++    CFURLRef executable = CFBundleCopyExecutableURL(_mainBundle);
++    CFStringRef path = executable ? CFURLCopyFileSystemPath(executable, PLATFORM_PATH_STYLE) : NULL;
++    if (executable) CFRelease(executable);
++    _CFBundleInitializeMainBundleInfoDictionaryAlreadyLocked(path);
++    if (path) CFRelease(path);
++    if (old) CFRelease(old);
++    _CFMutexUnlock(&_mainBundleLock);
++}
