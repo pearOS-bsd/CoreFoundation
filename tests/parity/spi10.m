@@ -6,13 +6,14 @@
 #include <dlfcn.h>
 #include <unistd.h>
 
-extern CFOptionFlags CFRunLoopGetRunOptions(void);
-extern SInt32 CFRunLoopRunInModeWithOptions(CFStringRef mode, CFTimeInterval seconds, CFOptionFlags options);
+// looked up at run time: not every SDK lets a program link against them
+static CFOptionFlags (*CFRunLoopGetRunOptions_)(void);
+static SInt32 (*CFRunLoopRunInModeWithOptions_)(CFStringRef mode, CFTimeInterval seconds, CFOptionFlags options);
 extern id objc_initWeak(id *location, id value);
 extern id objc_loadWeakRetained(id *location);
 extern void objc_destroyWeak(id *location);
 
-static void timer(CFRunLoopTimerRef t, void *info) { printf("%s options: %lu\n", (const char *)info, CFRunLoopGetRunOptions() & 3); }
+static void timer(CFRunLoopTimerRef t, void *info) { printf("%s options: %lu\n", (const char *)info, CFRunLoopGetRunOptions_() & 3); }
 static void addTimer(const char *label) {
     CFRunLoopTimerContext c = { 0, (void *)label };
     CFRunLoopTimerRef t = CFRunLoopTimerCreate(NULL, CFAbsoluteTimeGetCurrent() + 0.01, 0, 0, 0, timer, &c);
@@ -71,13 +72,15 @@ int main(void) {
     setvbuf(stdout, NULL, _IONBF, 0);
     Dl_info info;
     if (dladdr((void *)CFRetain, &info)) fprintf(stderr, "CoreFoundation in use: %s\n", info.dli_fname);
+    CFRunLoopGetRunOptions_ = dlsym(RTLD_DEFAULT, "CFRunLoopGetRunOptions");
+    CFRunLoopRunInModeWithOptions_ = dlsym(RTLD_DEFAULT, "CFRunLoopRunInModeWithOptions");
     @autoreleasepool {
-        printf("outside options: %lu\n", CFRunLoopGetRunOptions() & 3);
+        printf("outside options: %lu\n", CFRunLoopGetRunOptions_() & 3);
         addTimer("RunInMode");
         CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.05, false);
         for (unsigned long o = 0; o < 4; o++) {
             addTimer("RunInModeWithOptions");
-            CFRunLoopRunInModeWithOptions(kCFRunLoopDefaultMode, 0.05, o);
+            CFRunLoopRunInModeWithOptions_(kCFRunLoopDefaultMode, 0.05, o);
         }
 
         NSRunLoop *loop = [NSRunLoop currentRunLoop];
