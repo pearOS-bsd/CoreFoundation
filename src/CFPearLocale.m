@@ -113,8 +113,10 @@ DISPLAY(localizedStringForAlternateQuotationEndDelimiter, kCFLocaleAlternateQuot
 static CFTimeZoneRef defaultZone(void) { return CFTimeZoneCopyDefault(); }
 static double now(void) { return CFAbsoluteTimeGetCurrent(); }
 
+extern CFStringRef __CFTimeZoneCopyDataVersionString(void);
 @implementation NSTimeZone (PearZone)
 + (BOOL)supportsSecureCoding { return 1; }
++ (id)timeZoneDataVersion { return AUTO(__CFTimeZoneCopyDataVersionString()); }
 + (id)systemTimeZone { return AUTO(CFTimeZoneCopySystem()); }
 + (id)defaultTimeZone { return AUTO(defaultZone()); }
 + (id)localTimeZone { return AUTO(defaultZone()); }	// Apple's follows later changes of the default

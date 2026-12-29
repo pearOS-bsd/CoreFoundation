@@ -1109,7 +1109,9 @@ static id *copies(id *list, unsigned long n, BOOL flag) {
 @implementation __NSCFLocale (PearProtocols) @end
 @interface NSData : NSObject @end
 @interface NSData (PearProtocols) <NSCopying, NSMutableCopying, NSSecureCoding> @end
-@implementation NSData (PearProtocols) @end
+@implementation NSData (PearProtocols)
++ (BOOL)supportsSecureCoding { return 1; }
+@end
 @interface __NSCFData : NSObject @end
 @interface __NSCFData (PearProtocols) <NSCopying, NSMutableCopying, NSSecureCoding> @end
 @implementation __NSCFData (PearProtocols) @end
@@ -1141,5 +1143,68 @@ static id *copies(id *list, unsigned long n, BOOL flag) {
     CFMutableArrayRef a = CFArrayCreateMutable(NULL, 0, &kCFTypeArrayCallBacks);
     for (id o; (o = [(id)self nextObject]);) CFArrayAppendValue(a, (const void *)o);
     return (id)CFAutorelease(a);
+}
+@end
+
+// ---- shared key sets: the public way in is +[NSDictionary sharedKeySetForKeys:] and +dictionaryWithSharedKeySet:.  Apple's also shares
+// the keys' storage between the dictionaries made from a set; ours are ordinary mutable dictionaries (the same behaviour, more memory).
+
+__attribute__((visibility("default")))
+@interface NSSharedKeySet : NSObject {
+@public	// the instance variables of Apple's, in order; only _numKey and _keys are used
+    char *_g; unsigned char _select; void *_rankTable; unsigned int _M, _factor, _numKey; unsigned int *_seeds; id *_keys; NSSharedKeySet *_subSharedKeySet; unsigned char _algorithmType;
+}
+@end
+
+@implementation NSSharedKeySet
+- (id)initWithKeys:(const id *)keys count:(unsigned long)n {
+    if ((self = [super init])) {
+        _keys = (id *)calloc(n ? n : 1, sizeof(id));
+        CFMutableSetRef seen = CFSetCreateMutable(NULL, 0, &kCFTypeSetCallBacks);
+        for (unsigned long i = 0; i < n; i++) {
+            if (CFSetContainsValue(seen, keys[i])) continue;
+            CFSetAddValue(seen, keys[i]);
+            _keys[_numKey++] = [keys[i] copy];
+        }
+        CFRelease(seen);
+    }
+    return self;
+}
+- (void)dealloc {
+    for (unsigned int i = 0; i < _numKey; i++) [_keys[i] release];
+    free(_keys);
+    [super dealloc];
+}
++ (id)keySetWithKeys:(id)keys {
+    unsigned long n;
+    id *list = __CFPearObjects(keys, &n);
+    id set = [[[self alloc] initWithKeys:list count:n] autorelease];
+    free(list);
+    return set;
+}
+- (unsigned long)count { return _numKey; }
+- (BOOL)isEmpty { return _numKey == 0; }
+- (id)allKeys { return [(id)CFArrayCreate(NULL, (const void **)_keys, _numKey, &kCFTypeArrayCallBacks) autorelease]; }
+- (unsigned long)indexForKey:(id)key {
+    for (unsigned int i = 0; key && i < _numKey; i++) if (CFEqual(_keys[i], key)) return i;
+    return 0x7fffffffffffffffUL;
+}
+- (id)keyAtIndex:(unsigned long)i { return i < _numKey ? _keys[i] : nil; }
+- (id)copyWithZone:(struct _NSZone *)zone { return [self retain]; }
+@end
+
+@interface NSDictionary (PearSharedKeys) @end
+@implementation NSDictionary (PearSharedKeys)
++ (id)sharedKeySetForKeys:(id)keys {
+    if (!keys) __CFPearRaise("NSInvalidArgumentException", CFSTR("*** +[NSDictionary sharedKeySetForKeys:]: keys cannot be nil"));
+    return [NSSharedKeySet keySetWithKeys:keys];
+}
+@end
+@interface NSMutableDictionary (PearSharedKeys) @end
+@implementation NSMutableDictionary (PearSharedKeys)
++ (id)dictionaryWithSharedKeySet:(id)set {
+    if (!set || ![set isKindOfClass:objc_getClass("NSSharedKeySet")])
+        __CFPearRaise("NSInvalidArgumentException", CFSTR("*** +[NSDictionary dictionaryWithSharedKeySet:]: a key set is needed"));
+    return [[[NSMutableDictionary alloc] initWithObjects:0 forKeys:0 count:0] autorelease];
 }
 @end

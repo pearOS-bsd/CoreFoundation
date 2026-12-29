@@ -405,6 +405,7 @@ struct CacheEntry {
 - (void)setObject:(id)a0 forKey:(id)a1 cost:(unsigned long)a2;
 - (void)removeObjectForKey:(id)a0;
 - (void)removeAllObjects;
+- (id)allObjects;
 - (unsigned long)totalCostLimit;
 - (void)setTotalCostLimit:(unsigned long)a0;
 - (unsigned long)countLimit;
@@ -585,6 +586,16 @@ static void reefCacheDiscard(NSCache *cache, struct CacheEntry *entry) {
     }
     pthread_mutex_unlock(&_lock);
     reefCacheDiscard(self, removed);
+}
+
+// the newest first
+- (id)allObjects
+{
+    CFMutableArrayRef all = CFArrayCreateMutable(kCFAllocatorDefault, 0, &kCFTypeArrayCallBacks);
+    pthread_mutex_lock(&_lock);
+    for (struct CacheEntry *entry = _newest; entry; entry = entry->older) CFArrayAppendValue(all, entry->value);
+    pthread_mutex_unlock(&_lock);
+    return objc_autorelease((id)all);
 }
 
 - (unsigned long)totalCostLimit
@@ -4152,9 +4163,56 @@ static void reefLineBounds(id string, long location, long length, long *start, l
 - (void)endEditing;
 - (void)_beginHoldingEdits;
 - (void)_endHoldingEdits;
+- (void)appendAttributedString:(id)a0;
+- (void)insertAttributedString:(id)a0 atIndex:(unsigned long)a1;
+- (void)deleteCharactersInRange:(NSRange)a0;
+- (void)setAttributedString:(id)a0;
+- (id)attributedSubstringFromRange:(NSRange)a0;
+- (BOOL)isEqualToAttributedString:(id)a0;
 @end
 
 @implementation __NSCFAttributedString
+- (void)appendAttributedString:(id)a0
+{
+    [self replaceCharactersInRange:(NSRange){[self length], 0} withAttributedString:a0];
+}
+
+- (void)insertAttributedString:(id)a0 atIndex:(unsigned long)a1
+{
+    [self replaceCharactersInRange:(NSRange){a1, 0} withAttributedString:a0];
+}
+
+- (void)deleteCharactersInRange:(NSRange)a0
+{
+    [self replaceCharactersInRange:a0 withString:(id)CFSTR("")];
+}
+
+- (void)setAttributedString:(id)a0
+{
+    [self replaceCharactersInRange:(NSRange){0, [self length]} withAttributedString:a0];
+}
+
+- (id)attributedSubstringFromRange:(NSRange)a0
+{
+    return [(id)[self _createAttributedSubstringWithRange:a0] autorelease];
+}
+
+// the other string may be a subclass of Foundation's or a program's: only its methods are used
+- (BOOL)isEqualToAttributedString:(id)a0
+{
+    if (a0 == self) return 1;
+    unsigned long length = [self length];
+    if (!a0 || [a0 length] != length || !CFEqual((CFStringRef)[self string], (CFStringRef)[a0 string])) return 0;
+    for (unsigned long at = 0; at < length; ) {
+        NSRange mine, other;
+        id one = [self attributesAtIndex:at effectiveRange:&mine], two = [a0 attributesAtIndex:at effectiveRange:&other];
+        if (!CFEqual((CFTypeRef)one, (CFTypeRef)two)) return 0;
+        unsigned long a = mine.location + mine.length, b = other.location + other.length;
+        at = a < b ? a : b;
+    }
+    return 1;
+}
+
 - (id)retain
 {
     return (id)reefCall_CFRetain(self);
@@ -4198,7 +4256,8 @@ static void reefLineBounds(id string, long location, long length, long *start, l
 - (BOOL)isEqual:(id)a0
 {
     if (a0 == self) return 1;
-    if (![a0 isKindOfClass:objc_lookUpClass("NSAttributedString")]) return 0;
+    // a CF one is not a kind of Foundation's NSAttributedString by its superclasses
+    if (![a0 respondsToSelector:@selector(attributesAtIndex:effectiveRange:)]) return 0;
     return [self isEqualToAttributedString:a0] != 0;
 }
 
