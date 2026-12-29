@@ -3,7 +3,7 @@
 //
 // CFPasteboard: the client of pboard (com.apple.pasteboard.1), behind NSPasteboard, the Pasteboard Manager and drag and drop.  Messages,
 // return codes and behaviour as CoreFoundation of macOS 26.7.2 (decompiled, then compared call by call with tests/parity/pasteboard.c
-// against the same daemon).  The daemon is d/darwin/pboard or Apple's.
+// against the same daemon).  The daemon is Apple's pboard, or d/darwin/pboard, both over the server in CFPearPasteboardServer.c / CFPearPasteboardCore.c.
 //
 // A pasteboard object keeps a copy of the current generation: entries {item, flavor, data or promise, flags}.  The daemon says when it is
 // stale (invalidate-cache: generation changed; invalidate-entries: entries changed) and asks the owner for what it has not given yet
