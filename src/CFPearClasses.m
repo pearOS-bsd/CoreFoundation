@@ -9,6 +9,7 @@
 // answer): NSBlock performAfterDelay: / debugDescription, NSFileSecurity coding, NSConstantData / NSConstantDate (the compiler's constant objects),
 // __NSFastEnumerationEnumerator.  See docs development/COREFOUNDATION.md.
 #import <objc/NSObject.h>
+#include <os/lock.h>
 #include <stdint.h>
 #include <objc/runtime.h>
 #include "CFBase.h"
@@ -110,6 +111,43 @@ __attribute__((constructor)) static void __CFPearMakeBlockClasses(void) {
 }
 
 #ifdef PEAR_APPLE_FOUNDATION
+extern id objc_msgSend(id, SEL, ...);
+extern unsigned long CFMachPortGetTypeID(void);
+extern void _CFRuntimeBridgeTypeToClass(unsigned long, const void *);
+// -[NSMachPort retain] and release are Foundation's, their counting is here: a category of Apple's CoreFoundation on Foundation's class.
+// The count is the word at offset 40 of the object (0 means one owner, -1 never freed); bodies as in macOS 26.7.2 (read with Zword)
+static void machPortRetain(id self, SEL _cmd, os_unfair_lock_t lock) {
+    long *count = (long *)(void *)self + 5;
+    os_unfair_lock_lock(lock);
+    if (*count != -1) (*count)++;
+    os_unfair_lock_unlock(lock);
+}
+static void machPortRelease(id self, SEL _cmd, os_unfair_lock_t lock, void (^last)(void)) {
+    long *count = (long *)(void *)self + 5;
+    os_unfair_lock_lock(lock);
+    long n = *count;
+    if (n == 0) {
+        os_unfair_lock_unlock(lock);
+        last();
+        os_unfair_lock_lock(lock);
+        n = *count;
+    }
+    if (n != 0 && n != -1) {
+        *count = n - 1;
+        os_unfair_lock_unlock(lock);
+        return;
+    }
+    os_unfair_lock_unlock(lock);
+    if (n == 0) ((void (*)(id, SEL))objc_msgSend)(self, sel_registerName("dealloc"));
+}
+__attribute__((constructor)) static void __CFPearMachPortCounting(void) {
+    Class port = objc_lookUpClass("NSMachPort");
+    if (!port) return;
+    _CFRuntimeBridgeTypeToClass(CFMachPortGetTypeID(), port);	// every CFMachPort is an NSMachPort, as on a Mac
+    class_addMethod(port, sel_registerName("_increaseRetainCountWithLock:"), (void (*)(void))machPortRetain, "v24@0:8^{os_unfair_lock_s=I}16");
+    class_addMethod(port, sel_registerName("_decreaseRetainCountAndMaybeDeallocWithLock:andPerformWhenZero:"), (void (*)(void))machPortRelease, "v32@0:8^{os_unfair_lock_s=I}16@?24");
+}
+
 // NSMutableAttributedString is Foundation's class, so CoreFoundation cannot name it at link time; on a Mac it is the superclass of the
 // bridged one, and Foundation's methods (enumerateAttributesInRange:options:usingBlock: ...) are inherited from there
 __attribute__((constructor)) static void __CFPearBridgeAttributedString(void) {

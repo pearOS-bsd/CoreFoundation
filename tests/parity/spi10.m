@@ -178,6 +178,21 @@ int main(int argc, char **argv) {
         printf("unknown domain: %d\n", [defaults volatileDomainForName:@"nothing"] != nil);
         printf("argument domain: %d %d\n", [defaults volatileDomainForName:NSArgumentDomain] != nil, [[defaults volatileDomainNames] containsObject:NSArgumentDomain]);
         printf("registration domain: %d %d\n", [defaults volatileDomainForName:NSRegistrationDomain] != nil, [[defaults volatileDomainNames] containsObject:NSRegistrationDomain]);
+        // Foundation's NSMachPort counts its owners through methods of CoreFoundation
+        @autoreleasepool {
+            NSMachPort *port = [[NSMachPort alloc] init];
+            [port retain];
+            printf("mach port: %lu", (unsigned long)[port retainCount]);
+            [port release];
+            printf(" %lu %d\n", (unsigned long)[port retainCount], [port isValid]);
+            [port release];
+            CFMachPortRef native = CFMachPortCreate(NULL, NULL, NULL, NULL);
+            printf("CFMachPort: %s %d", object_getClassName((id)native), [(NSMachPort *)native isValid]);
+            [(id)native retain];
+            printf(" %ld\n", (long)CFGetRetainCount(native));
+            [(id)native release];
+            CFRelease(native);
+        }
         // a CF attributed string has Foundation's methods (TextEdit enumerates the text it saves)
         CFAttributedStringRef bridged = CFAttributedStringCreate(NULL, CFSTR("text"), (CFDictionaryRef)@{@"k": @"v"});
         [(NSAttributedString *)bridged enumerateAttributesInRange:NSMakeRange(0, 4) options:0 usingBlock:^(NSDictionary *a, NSRange r, BOOL *stop) {
