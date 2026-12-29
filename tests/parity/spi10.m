@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 // What Apple's frameworks need from CoreFoundation to start a Cocoa program: same output with Apple's CoreFoundation and ours.
 #import <Foundation/Foundation.h>
+#include <spawn.h>
+#include <sys/wait.h>
 #include <objc/runtime.h>
 #include <objc/message.h>
 #include <dlfcn.h>
@@ -67,7 +69,21 @@ static void weakTo(const char *label, CFTypeRef o) {
     objc_destroyWeak(&weak);
 }
 
-int main(void) {
+// NSUserDefaults' volatile domains: the command line (run again with arguments, in a child) and the two lazy ones
+static int arguments(void) {
+    NSDictionary *a = [[NSUserDefaults standardUserDefaults] volatileDomainForName:NSArgumentDomain];
+    for (NSString *key in [[a allKeys] sortedArrayUsingSelector:@selector(compare:)])
+        printf("argument [%s] %s\n", [key UTF8String], [[[a[key] description] stringByReplacingOccurrencesOfString:@"\n" withString:@" "] UTF8String]);
+    return 0;
+}
+extern char **environ;
+
+int main(int argc, char **argv) {
+    if (argc > 1) @autoreleasepool { return arguments(); }
+    char *child[] = {argv[0], "-a", "1", "-b", "(x, y)", "-c", "<true/>", "-d", "-e", "foo", "-l", "(bad", "plain", "-m", "3", "--o", "5", "-", "6", "-p", "-1", "-y", "z", "-y", "w", "-t", NULL};
+    pid_t pid;
+    fflush(stdout);
+    if (!posix_spawn(&pid, argv[0], NULL, NULL, child, environ)) waitpid(pid, NULL, 0);
     alarm(60);
     setvbuf(stdout, NULL, _IONBF, 0);
     Dl_info info;
@@ -158,6 +174,10 @@ int main(void) {
         for (id key in (NSDictionary *)raw) numbers += (NSUInteger)key;
         printf("raw keys: %lu\n", (unsigned long)numbers);
         CFRelease(raw);
+        NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+        printf("unknown domain: %d\n", [defaults volatileDomainForName:@"nothing"] != nil);
+        printf("argument domain: %d %d\n", [defaults volatileDomainForName:NSArgumentDomain] != nil, [[defaults volatileDomainNames] containsObject:NSArgumentDomain]);
+        printf("registration domain: %d %d\n", [defaults volatileDomainForName:NSRegistrationDomain] != nil, [[defaults volatileDomainNames] containsObject:NSRegistrationDomain]);
         // a CF attributed string has Foundation's methods (TextEdit enumerates the text it saves)
         CFAttributedStringRef bridged = CFAttributedStringCreate(NULL, CFSTR("text"), (CFDictionaryRef)@{@"k": @"v"});
         [(NSAttributedString *)bridged enumerateAttributesInRange:NSMakeRange(0, 4) options:0 usingBlock:^(NSDictionary *a, NSRange r, BOOL *stop) {

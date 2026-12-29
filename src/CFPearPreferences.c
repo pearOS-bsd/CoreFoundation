@@ -106,6 +106,33 @@ static CFStringRef impersonated;
 static CFMutableDictionaryRef volatiles;	// name -> dictionary
 static CFMutableDictionaryRef suites;	// application identifier -> array of suite names
 
+extern int *_NSGetArgc(void);
+extern char ***_NSGetArgv(void);
+
+// NSArgumentDomain, as macOS reads the command line: "-key value" pairs; a value that starts with - is the next key, one that starts
+// like a property list is parsed (and dropped when it does not parse), the rest are strings; the last of a key wins
+static CFDictionaryRef argumentDomain(void) {
+    CFMutableDictionaryRef d = CFDictionaryCreateMutable(NULL, 0, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+    int argc = *_NSGetArgc();
+    char **argv = *_NSGetArgv();
+    for (int i = 1; i + 1 < argc; i++) {
+        const char *k = argv[i], *v = argv[i + 1];
+        if (k[0] != '-' || v[0] == '-') continue;
+        i++;
+        CFStringRef key = CFStringCreateWithCString(NULL, k + 1, kCFStringEncodingUTF8);
+        CFPropertyListRef value = NULL;
+        if (v[0] && strchr("<({\"", v[0])) {
+            CFDataRef bytes = CFDataCreate(NULL, (const UInt8 *)v, (CFIndex)strlen(v));
+            value = CFPropertyListCreateWithData(NULL, bytes, kCFPropertyListImmutable, NULL, NULL);
+            CFRelease(bytes);
+        } else value = CFStringCreateWithCString(NULL, v, kCFStringEncodingUTF8);
+        if (key && value) CFDictionarySetValue(d, key, value);
+        if (key) CFRelease(key);
+        if (value) CFRelease(value);
+    }
+    return d;
+}
+
 static void initialise(void) {
     static dispatch_once_t once;
     dispatch_once(&once, ^{
@@ -116,6 +143,9 @@ static void initialise(void) {
         eventQueue = dispatch_queue_create("com.apple.CFPreferences.events", NULL);
         volatiles = CFDictionaryCreateMutable(NULL, 0, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
         suites = CFDictionaryCreateMutable(NULL, 0, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+        CFDictionaryRef arguments = argumentDomain();
+        if (CFDictionaryGetCount(arguments)) CFDictionarySetValue(volatiles, CFSTR("NSArgumentDomain"), arguments);
+        CFRelease(arguments);
     });
 }
 #define LOCK() do { initialise(); pthread_mutex_lock(&lock); } while (0)
@@ -931,6 +961,11 @@ EXPORT CFDictionaryRef _CFXPreferencesCopyDictionaryForNamedVolatileSource(CFStr
     LOCK();
     CFDictionaryRef d = (CFDictionaryRef)CFDictionaryGetValue(volatiles, name);
     if (d) CFRetain(d);
+    else {
+        // macOS answers an empty dictionary for any name; the argument and registration domains exist from then on
+        d = CFDictionaryCreate(NULL, NULL, NULL, 0, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+        if (CFEqual(name, CFSTR("NSArgumentDomain")) || CFEqual(name, CFSTR("NSRegistrationDomain"))) CFDictionarySetValue(volatiles, name, d);
+    }
     UNLOCK();
     return d;
 }
@@ -945,7 +980,7 @@ EXPORT CFArrayRef _CFXPreferencesCopyVolatileSourceNames(void) {
     CFIndex n = CFDictionaryGetCount(volatiles);
     const void **keys = (const void **)malloc((n ? n : 1) * sizeof(*keys));
     CFDictionaryGetKeysAndValues(volatiles, keys, NULL);
-    CFArrayRef a = CFArrayCreate(NULL, keys, n, &kCFTypeArrayCallBacks);
+    CFArrayRef a = n ? CFArrayCreate(NULL, keys, n, &kCFTypeArrayCallBacks) : NULL;
     free(keys);
     UNLOCK();
     return a;
