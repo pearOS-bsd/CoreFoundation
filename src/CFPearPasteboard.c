@@ -63,6 +63,7 @@ extern CFTypeRef _CFXPCCreateCFObjectFromXPCObject(xpc_object_t);
 #define P "com.apple.pboard."
 
 typedef struct __CFPasteboard *CFPasteboardRef;
+typedef struct { int32_t err; long gen; } Generation;	// CFPasteboardBeginGeneration's return (rax, rdx): AppKit takes the generation from the second word
 typedef struct { int32_t err; long gen; long value; } Result;	// the getters' return, through a hidden pointer
 typedef struct { int32_t err; long gen; CFDataRef data; long flags; } DataResult;
 typedef struct { int32_t err; long gen; CFArrayRef items, flavors; } ItemsResult;
@@ -516,7 +517,7 @@ EXPORT long CFPasteboardGetChangeCount(CFPasteboardRef pb) {
     return v;
 }
 
-EXPORT int32_t CFPasteboardBeginGeneration(CFPasteboardRef pb) {
+EXPORT Generation CFPasteboardBeginGeneration(CFPasteboardRef pb) {
     LOCK();
     xpc_object_t r = ask(message(pb, P "begin-generation"));
     int err = errNoDaemon;
@@ -527,8 +528,9 @@ EXPORT int32_t CFPasteboardBeginGeneration(CFPasteboardRef pb) {
         pb->countsValid = true;
         xpc_release(r);
     }
+    Generation result = { err, err ? -1 : pb->gen };
     UNLOCK();
-    return err;
+    return result;
 }
 
 // ---------------------------------------------------------------- writing
