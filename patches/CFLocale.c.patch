@@ -139,7 +139,7 @@
  CF_PRIVATE CFDictionaryRef __CFLocaleGetPrefs(CFLocaleRef locale) {
      CF_OBJC_FUNCDISPATCHV(CFLocaleGetTypeID(), CFDictionaryRef, (NSLocale *)locale, _prefs);
      return locale->_prefs;
-@@ -1234,6 +1322,239 @@
+@@ -1234,6 +1322,258 @@
      return newArray;
  }
  
@@ -342,6 +342,25 @@
 +// the country from services.conf (Region/region), else LC_TIME, else LANG, else the country of the language.
 +static void __CFLocaleReadHostLocked(void) {
 +    if (__CFLocaleHostPreferences) return;
++#ifdef CF_APPLE_PATHS
++    // As on a Mac: the locale and the settings are the user's preferences (NSRegistrationDomain has en_001 for a user who set none).  They are
++    // read without the lock, since the preferences go to cfprefsd.
++    os_unfair_lock_unlock(&__CFLocaleHostLock);
++    CFTypeRef name = CFPreferencesCopyAppValue(CFSTR("AppleLocale"), kCFPreferencesCurrentApplication);
++    CFDictionaryRef state = __CFXPreferencesCopyCurrentApplicationStateWithDeadlockAvoidance(NULL);
++    CFStringRef canonical = (name && CFGetTypeID(name) == CFStringGetTypeID()) ? CFLocaleCreateCanonicalLocaleIdentifierFromString(kCFAllocatorSystemDefault, (CFStringRef)name) : NULL;
++    if (name) CFRelease(name);
++    if (!state) state = CFDictionaryCreate(kCFAllocatorSystemDefault, NULL, NULL, 0, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
++    os_unfair_lock_lock(&__CFLocaleHostLock);
++    if (__CFLocaleHostPreferences) {
++        CFRelease(state);
++        if (canonical) CFRelease(canonical);
++        return;
++    }
++    __CFLocaleHostIdentifier = canonical;
++    __CFLocaleHostPreferences = state;
++    return;
++#endif
 +    CFAllocatorRef allocator = kCFAllocatorSystemDefault;
 +    CFArrayRef languages = __CFLocaleCopyHostLanguages();
 +    CFStringRef first = CFArrayGetCount(languages) ? (CFStringRef)CFArrayGetValueAtIndex(languages, 0) : CFSTR("en");

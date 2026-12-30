@@ -133,6 +133,19 @@ static CFDictionaryRef argumentDomain(void) {
     return d;
 }
 
+// What macOS 26.7.2 keeps in NSRegistrationDomain from the start, with no Foundation loaded and whatever the user's settings are (observed with
+// _CFXPreferencesCopyDictionaryForNamedVolatileSource, tests/parity/spi11.c): the language and locale of a user who has set none.
+static void registerBuiltins(void) {
+    const void *languages[1] = { CFSTR("en-001") };
+    CFArrayRef list = CFArrayCreate(NULL, languages, 1, &kCFTypeArrayCallBacks);
+    const void *keys[4] = { CFSTR("AppleLanguages"), CFSTR("AppleLocale"), CFSTR("NSInterfaceStyle"), CFSTR("NSLanguages") };
+    const void *values[4] = { list, CFSTR("en_001"), CFSTR("macintosh"), list };
+    CFDictionaryRef d = CFDictionaryCreate(NULL, keys, values, 4, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+    CFDictionarySetValue(volatiles, CFSTR("NSRegistrationDomain"), d);
+    CFRelease(d);
+    CFRelease(list);
+}
+
 static void initialise(void) {
     static dispatch_once_t once;
     dispatch_once(&once, ^{
@@ -146,6 +159,7 @@ static void initialise(void) {
         CFDictionaryRef arguments = argumentDomain();
         if (CFDictionaryGetCount(arguments)) CFDictionarySetValue(volatiles, CFSTR("NSArgumentDomain"), arguments);
         CFRelease(arguments);
+        registerBuiltins();
     });
 }
 #define LOCK() do { initialise(); pthread_mutex_lock(&lock); } while (0)
