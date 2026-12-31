@@ -211,9 +211,8 @@ EXPORT void pearRunLoopSetOptions(CFOptionFlags options) { (void)options; }
 // A framework names the class its CFType is an instance of (UIFoundation: CTFont is NSCTFont).  As Apple's (decompiled): the class
 // table takes objc_getFutureClass(name), so the class may still be in an image that is not loaded.
 extern void _CFRuntimeBridgeTypeToClass(CFTypeID, const void *);
-extern void *objc_getFutureClass(const char *);
 EXPORT void pearRuntimeBridgeClasses(CFTypeID type, const char *name) __asm__("__CFRuntimeBridgeClasses");
-EXPORT void pearRuntimeBridgeClasses(CFTypeID type, const char *name) { _CFRuntimeBridgeTypeToClass(type, objc_getFutureClass(name)); }
+EXPORT void pearRuntimeBridgeClasses(CFTypeID type, const char *name) { _CFRuntimeBridgeTypeToClass(type, (const void *)objc_getFutureClass(name)); }
 
 // a service provider is there when its message port is
 EXPORT Boolean CFServiceControllerCanConnect(CFStringRef provider) {
