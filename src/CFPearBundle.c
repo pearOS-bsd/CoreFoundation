@@ -101,12 +101,8 @@ EXPORT CFDictionaryRef _CFBundleCopyInfoDictionaryInResourceFork(CFURLRef url) {
 // ---------------------------------------------------------------- the bundle's resource maps (Resource Manager)
 
 typedef int ResFileRefNum;
-static void *carbon(const char *name) {
-    static void *handle;
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{ handle = dlopen("/System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/CarbonCore.framework/Versions/A/CarbonCore", RTLD_LAZY); });
-    return handle ? dlsym(handle, name) : NULL;
-}
+extern void *__CFPearCarbon(const char *name);   // CFPearTEC.c
+#define carbon __CFPearCarbon
 
 // the data fork (resource files) or the resource fork (executables) opened as a resource map; -1 when it has none
 static ResFileRefNum openResourceFile(CFURLRef url, Boolean resourceFork) {

@@ -2,16 +2,23 @@
 # The patched file is a derived work: Apache License v2.0 with Runtime Library Exception.
 --- CFPlatformConverters.c
 +++ CFPlatformConverters.c
-@@ -59,7 +59,17 @@
+@@ -59,7 +59,24 @@
      .isValidCombiningChar = NULL,
  };
  
 +CF_PRIVATE const CFStringEncodingConverter *__CFPearEightBitConverter(uint32_t encoding);
 +CF_PRIVATE CFStringEncoding *__CFPearEightBitEncodings(CFAllocatorRef allocator, CFIndex *number);
 +
++CF_PRIVATE Boolean __CFPearTECAvailable(uint32_t encoding);
++CF_PRIVATE CFIndex __CFPearTECToBytes(uint32_t encoding, uint32_t flags, const UniChar *characters, CFIndex numChars, CFIndex *usedCharLen, uint8_t *bytes, CFIndex maxByteLen, CFIndex *usedByteLen);
++CF_PRIVATE CFIndex __CFPearTECToUnicode(uint32_t encoding, uint32_t flags, const uint8_t *bytes, CFIndex numBytes, CFIndex *usedByteLen, UniChar *characters, CFIndex maxCharLen, CFIndex *usedCharLen);
++
  CF_PRIVATE const CFStringEncodingConverter *__CFStringEncodingGetExternalConverter(uint32_t encoding) {
 +    const CFStringEncodingConverter *eightBit = __CFPearEightBitConverter(encoding);
 +    if (NULL != eightBit) return eightBit;
++
++    // pearOS: CarbonCore's Text Encoding Converter first, as macOS
++    if (__CFPearTECAvailable(encoding)) return &__CFPlatformBootstrap;
 +
 +#if TARGET_OS_MAC || TARGET_OS_WIN32 || TARGET_OS_LINUX || TARGET_OS_WASI
 +    // an encoding that is listed as a "platform converter" only to appear in the list (src/CFPearEncodings.c: ICU names) is converted by ICU, not by the platform stub
@@ -20,7 +27,7 @@
  
      // we prefer Text Encoding Converter ICU since it's more reliable
      if (__CFIsPlatformConverterAvailable(encoding)) {
-@@ -77,7 +87,7 @@
+@@ -77,7 +94,7 @@
  #if TARGET_OS_MAC
  CF_PRIVATE CFStringEncoding *__CFStringEncodingCreateListOfAvailablePlatformConverters(CFAllocatorRef allocator, CFIndex *numberOfConverters) {
  
@@ -29,7 +36,7 @@
  }
  #elif TARGET_OS_WIN32
          
-@@ -117,7 +123,7 @@
+@@ -117,7 +134,7 @@
      return encodings;
  }
  #else
@@ -38,3 +45,21 @@
  #endif
  
  CF_PRIVATE CFIndex __CFStringEncodingPlatformUnicodeToBytes(uint32_t encoding, uint32_t flags, const UniChar *characters, CFIndex numChars, CFIndex *usedCharLen, uint8_t *bytes, CFIndex maxByteLen, CFIndex *usedByteLen) {
+@@ -168,7 +185,7 @@
+     }
+ #endif /* TARGET_OS_WIN32 */
+ 
+-    return kCFStringEncodingConverterUnavailable;
++    return __CFPearTECToBytes(encoding, flags, characters, numChars, usedCharLen, bytes, maxByteLen, usedByteLen);
+ }
+ 
+ CF_PRIVATE CFIndex __CFStringEncodingPlatformBytesToUnicode(uint32_t encoding, uint32_t flags, const uint8_t *bytes, CFIndex numBytes, CFIndex *usedByteLen, UniChar *characters, CFIndex maxCharLen, CFIndex *usedCharLen) {
+@@ -213,7 +230,7 @@
+     }
+ #endif /* TARGET_OS_WIN32 */
+ 
+-    return kCFStringEncodingConverterUnavailable;
++    return __CFPearTECToUnicode(encoding, flags, bytes, numBytes, usedByteLen, characters, maxCharLen, usedCharLen);
+ }
+ 
+ CF_PRIVATE CFIndex __CFStringEncodingPlatformCharLengthForBytes(uint32_t encoding, uint32_t flags, const uint8_t *bytes, CFIndex numBytes) {

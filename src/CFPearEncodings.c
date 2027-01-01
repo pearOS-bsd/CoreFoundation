@@ -205,14 +205,18 @@ CF_PRIVATE const char *__CFPearICUNameFallback(CFStringEncoding encoding) {
 }
 
 // the encodings of the tables and of the ICU names above, for CFStringGetListOfAvailableEncodings
+CF_PRIVATE CFIndex __CFPearTECEncodings(CFStringEncoding *list, CFIndex capacity);
+
 CF_PRIVATE CFStringEncoding *__CFPearEightBitEncodings(CFAllocatorRef allocator, CFIndex *number) {
     static const CFStringEncoding list[] = { 0x004, 0x005, 0x009, 0x00A, 0x00B, 0x015, 0x021, 0x022, 0x024, 0x025, 0x026, 0x027, 0x028, 0x08C, 0x098, 0x0EC, 0x20B, 0x20E, 0x210 };
-    CFIndex n = sizeof list / sizeof *list, total = n + (CFIndex)(sizeof __CFPearICUNames / sizeof *__CFPearICUNames);
+    CFIndex n = sizeof list / sizeof *list, tec = __CFPearTECEncodings(NULL, 0);   // CarbonCore's, as macOS lists them
+    CFIndex total = n + (CFIndex)(sizeof __CFPearICUNames / sizeof *__CFPearICUNames) + tec;
     CFStringEncoding *copy = (CFStringEncoding *)CFAllocatorAllocate(allocator, sizeof(CFStringEncoding) * total, 0);
     memcpy(copy, list, sizeof list);
     for (size_t i = 0; i < sizeof __CFPearICUNames / sizeof *__CFPearICUNames; i++) {
         if (NULL != __CFPearICUNameFallback(__CFPearICUNames[i].encoding)) copy[n++] = __CFPearICUNames[i].encoding;
     }
+    n += __CFPearTECEncodings(copy + n, tec);   // duplicates are filtered by the caller
     *number = n;
     return copy;
 }
