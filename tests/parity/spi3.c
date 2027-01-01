@@ -66,6 +66,29 @@ static void levels(const char *key, CFStringRef text, int8_t direction, CFString
 	out(key, "%d %s", odd, s);
 	CFRelease(a);
 }
+extern bool CFAttributedStringGetStatisticalWritingDirections(CFAttributedStringRef, CFRange, int8_t, uint8_t *, uint8_t *);
+static void statistical(void)
+{
+	CFStringRef cases[] = { CFSTR("abc"), CFSTR("123"), CFSTR("abc \u05d0\u05d1"), CFSTR("\u05d0\u05d1 abc def"), CFSTR("123 \u05d0 abc"), CFSTR("\u200f abc"), CFSTR("\u200e \u05d0"),
+		CFSTR("\u2067abc\u2069 \u05d0"), CFSTR("\u2066\u05d0\u2069 abc"), CFSTR("\u202babc\u202c"), CFSTR("\u202dabc\u202c \u05d0"), CFSTR("\u202e abc"), CFSTR("\u061c abc"),
+		CFSTR("\"\u05d0\u05d1\" abc"), CFSTR("abc\n\u05d0\u05d1\n123\n\n"), CFSTR("\u05d0\r\nabc"), CFSTR("abc\u2029\u05d0"), CFSTR("\u05d0\u05d1\u2028abc def") };
+	for (unsigned k = 0; k < sizeof cases / sizeof cases[0]; k++) {
+		CFAttributedStringRef a = CFAttributedStringCreate(NULL, cases[k], NULL);
+		long n = CFStringGetLength(cases[k]);
+		for (long from = 0; from < n; from += n > 3 ? 3 : n) {
+			uint8_t l[64] = {0}, r[64] = {0};
+			char key[48], t[140], *q = t;
+			Boolean odd = CFAttributedStringGetStatisticalWritingDirections(a, CFRangeMake(from, n - from), -1, l, r);
+			for (long i = 0; i < n - from; i++) *q++ = '0' + l[i] % 10;
+			*q++ = ' ';
+			for (long i = 0; i < n - from; i++) *q++ = '0' + r[i] % 10;
+			*q = 0;
+			snprintf(key, sizeof key, "statistical %u from %ld", k, from);
+			out(key, "%d %s", odd, t);
+		}
+		CFRelease(a);
+	}
+}
 static CFArrayRef numbers(int n, const int *v)
 {
 	CFMutableArrayRef a = CFArrayCreateMutable(NULL, 0, &kCFTypeArrayCallBacks);
@@ -351,6 +374,7 @@ int main(void)
 {
 	start();
 	bidi();
+	statistical();
 	utexts();
 	bplist();
 	bundles();

@@ -148,6 +148,47 @@ EXPORT Boolean CFAttributedStringGetBidiLevelsAndResolvedDirections(CFAttributed
     return false;
 }
 
+// The statistical direction of a paragraph, as macOS 26.7.2 answers it for the cases of tests/parity/spi3.c (its language-aware rules are behind
+// feature flags that are off): the first strong character outside isolates, where an embedding or override counts as one; none is left to right.
+static int8_t statisticalDirection(const UChar *text, CFIndex length) {
+    int isolates = 0;
+    for (CFIndex i = 0; i < length; ) {
+        UChar32 c = text[i++];
+        if ((c & 0xfc00) == 0xd800 && i < length && (text[i] & 0xfc00) == 0xdc00) c = 0x10000 + ((c - 0xd800) << 10) + (text[i++] - 0xdc00);
+        UCharDirection d = u_charDirection(c);
+        if (d == U_LEFT_TO_RIGHT_ISOLATE || d == U_RIGHT_TO_LEFT_ISOLATE || d == U_FIRST_STRONG_ISOLATE) isolates++;
+        else if (d == U_POP_DIRECTIONAL_ISOLATE) { if (isolates) isolates--; }
+        else if (isolates) continue;
+        else if (d == U_LEFT_TO_RIGHT || d == U_LEFT_TO_RIGHT_EMBEDDING || d == U_LEFT_TO_RIGHT_OVERRIDE) return 0;
+        else if (d == U_RIGHT_TO_LEFT || d == U_RIGHT_TO_LEFT_ARABIC || d == U_RIGHT_TO_LEFT_EMBEDDING || d == U_RIGHT_TO_LEFT_OVERRIDE) return 1;
+    }
+    return 0;
+}
+
+// levels and resolved (either may be NULL for resolved only) are for range; a paragraph takes its direction from all of its text
+EXPORT Boolean CFAttributedStringGetStatisticalWritingDirections(CFAttributedStringRef string, CFRange range, int8_t direction, uint8_t *levels, uint8_t *resolved) {
+    if (direction != -1) return CFAttributedStringGetBidiLevelsAndResolvedDirections(string, range, direction, levels, resolved);
+    if (!string) { CFLog(kCFLogLevelError, CFSTR("attributedString cannot be NULL")); return false; }
+    if (!levels) { CFLog(kCFLogLevelError, CFSTR("bidiLevels cannot be NULL")); return false; }
+    if (range.length < 1) return false;
+    UBiDi *bidi = ubidi_open();
+    if (!bidi) { CFLog(kCFLogLevelError, CFSTR("ubidi_open return NULL object")); return false; }
+    CFStringRef s = CFAttributedStringGetString(string);
+    for (CFIndex at = range.location, next; at < range.location + range.length; at = next) {
+        CFIndex begin = 0, end = 0;
+        CFStringGetParagraphBounds(s, CFRangeMake(at, 1), &begin, &end, NULL);
+        next = end < range.location + range.length ? end : range.location + range.length;
+        UChar *text = malloc((end - begin) * sizeof *text);
+        CFStringGetCharacters(s, CFRangeMake(begin, end - begin), text);
+        paragraph(bidi, string, text + (at - begin), at, next - at, statisticalDirection(text, end - begin), levels + (at - range.location),
+                  resolved ? resolved + (at - range.location) : NULL);
+        free(text);
+    }
+    ubidi_close(bidi);
+    for (CFIndex i = 0; i < range.length; i++) if (levels[i] & 1) return true;
+    return false;
+}
+
 EXPORT Boolean CFAttributedStringGetBidiLevels(CFAttributedStringRef string, CFRange range, int8_t direction, uint8_t *levels) {
     return CFAttributedStringGetBidiLevelsAndResolvedDirections(string, range, direction, levels, NULL);
 }
