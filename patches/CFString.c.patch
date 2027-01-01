@@ -4,7 +4,7 @@
  
  #define USE_STRING_ROM 0
  
-+#include <CoreFoundation/CFError.h>
++extern const CFStringRef kCFErrorDomainPOSIX, kCFErrorDomainOSStatus, kCFErrorDomainMach, kCFErrorDomainCocoa;
 +
 +extern CFStringRef _CFStringCreateTaggedPointerString(const uint8_t *bytes, CFIndex numBytes);	// src/CFPearTaggedString.m
 +
