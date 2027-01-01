@@ -102,9 +102,9 @@ int main(void) {
     id immutable[] = {array, [C("NSArray") arrayWithObjects:a, (id)0], dict, [C("NSDictionary") dictionaryWithObjectsAndKeys:a, b, (id)0], one};
     for (unsigned i = 0; i < sizeof(immutable) / sizeof(*immutable); i++) {
         unsigned k = i / 2;
-        flag("immutable kind", [immutable[i] isKindOfClass:C(kinds[k][0])]);
-        flag("mutable kind", [immutable[i] isKindOfClass:C(kinds[k][1])]);
-        flag("copy is mutable kind", [[immutable[i] mutableCopy] isKindOfClass:C(kinds[k][1])]);
+        flag("immutable kind", (signed char)(long)[immutable[i] isKindOfClass:C(kinds[k][0])]);
+        flag("mutable kind", (signed char)(long)[immutable[i] isKindOfClass:C(kinds[k][1])]);
+        flag("copy is mutable kind", (signed char)(long)[[immutable[i] mutableCopy] isKindOfClass:C(kinds[k][1])]);
     }
 
     show("description array", array);
