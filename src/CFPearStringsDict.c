@@ -45,7 +45,7 @@ static Boolean nextSpec(CFStringRef format, CFIndex *at, CFIndex *automatic, CFD
         if (CHAR(i) != '%') continue;
         CFIndex k = i + 1, number = 0, position = 0;
         if (CHAR(k) == '%') { i = k; continue; }
-        while (CHAR(k) >= '0' && CHAR(k) <= '9') number = number * 10 + CHAR(k++) - '0';
+        for (; CHAR(k) >= '0' && CHAR(k) <= '9'; k++) number = number * 10 + CHAR(k) - '0';
         if (CHAR(k) == '$') { position = number; k++; }
         while (CHAR(k) && CHAR(k) < 128 && strchr("-+ 0123456789.'hlLqjzt", CHAR(k))) k++;
         *spec = (struct spec){.start = i};
