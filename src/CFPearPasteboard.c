@@ -263,9 +263,12 @@ static void handleFulfill(xpc_object_t m) {
 
 static void handleEvent(xpc_object_t m) {
     if (xpc_get_type(m) != XPC_TYPE_DICTIONARY) {	// the daemon went away: ask again next time
-        LOCK();
-        for (CFPasteboardRef pb = all; pb; pb = pb->next) pb->countsValid = pb->entriesValid = false;
-        UNLOCK();
+        // not on this queue: a caller may hold the lock over a synchronous send that waits for this handler to return
+        dispatch_async(dispatch_get_global_queue(0, 0), ^{
+            LOCK();
+            for (CFPasteboardRef pb = all; pb; pb = pb->next) pb->countsValid = pb->entriesValid = false;
+            UNLOCK();
+        });
         return;
     }
     const char *command = xpc_dictionary_get_string(m, P "message");

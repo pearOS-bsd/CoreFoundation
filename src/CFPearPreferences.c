@@ -243,6 +243,20 @@ static xpc_t xpcFromValue(CFPropertyListRef v) {
 
 static void preferencesChanged(CFStringRef domain);
 
+// cfprefsd of this role went away: what came from it is read and observed again
+static void forgetRole(int role) {
+    LOCK();
+    for (struct source *s = sources; s; s = s->next)
+        if (s->role == role) {
+            if (s->dict) CFRelease(s->dict);
+            s->dict = NULL;
+            s->observed = false;
+            s->index = -1;
+            s->slot = NULL;
+        }
+    UNLOCK();
+}
+
 static xpc_t connection(int role) {
     if (connections[role]) return connections[role];
     const char *name = role == kRoleDaemon ? (getenv("__CFPreferencesTestDaemon") ? "com.apple.cfprefsd.daemon.test" : "com.apple.cfprefsd.daemon")
@@ -250,16 +264,9 @@ static xpc_t connection(int role) {
     xpc_t c = xpc_connection_create_mach_service(name, NULL, role == kRoleDaemon && !getenv("__CFPreferencesTestDaemon") ? 2 /* privileged */ : 0);
     xpc_connection_set_event_handler(c, ^(xpc_t event) {
         if (xpc_get_type(event) != (void *)&_xpc_type_dictionary) {	// cfprefsd went away: read again, observe again
-            LOCK();
-            for (struct source *s = sources; s; s = s->next)
-                if (s->role == role) {
-                    if (s->dict) CFRelease(s->dict);
-                    s->dict = NULL;
-                    s->observed = false;
-                    s->index = -1;
-                    s->slot = NULL;
-                }
-            UNLOCK();
+            // never block here: load() holds the lock over a synchronous send, and that send can only be answered
+            // (or failed) after this handler has returned
+            dispatch_async(dispatch_get_global_queue(0, 0), ^{ forgetRole(role); });
             return;
         }
         const char *domain = xpc_dictionary_get_string(event, "CFPreferencesDomain");
