@@ -26,16 +26,28 @@
      if (__CFOASafe) __CFSetLastAllocationEventName(ht, "CFDictionary (immutable)");
      return (CFDictionaryRef)ht;
  }
-@@ -136,7 +146,7 @@
+@@ -129,6 +139,10 @@
+ CFDictionaryRef CFDictionaryCreate(CFAllocatorRef allocator, void const **klist, void const **vlist, CFIndex numValues, const CFDictionaryKeyCallBacks *keyCallBacks, const CFDictionaryValueCallBacks *valueCallBacks) {
+     CFTypeID typeID = _kCFRuntimeIDCFDictionary;
+     CFAssert2(0 <= numValues, __kCFLogAssertion, "%s(): numValues (%ld) cannot be less than zero", __PRETTY_FUNCTION__, numValues);
++    // pearOS: with copied string keys macOS gives the shared __NSDictionary0 and __NSSingleEntryDictionaryI
++    Boolean small = keyCallBacks == &kCFCopyStringDictionaryKeyCallBacks && valueCallBacks == &kCFTypeDictionaryValueCallBacks &&
++        __CFPearUsesDefaultAllocator(allocator);
++    if (small && numValues == 0) return (CFDictionaryRef)__CFPearEmptyDictionary();
+     CFBasicHashRef ht = __CFDictionaryCreateGeneric(allocator, keyCallBacks, valueCallBacks, true);
+     if (!ht) return NULL;
+     if (0 < numValues) CFBasicHashSetCapacity(ht, numValues);
+@@ -136,7 +150,8 @@
          CFBasicHashAddValue(ht, (uintptr_t)klist[idx], (uintptr_t)vlist[idx]);
      }
      CFBasicHashMakeImmutable(ht);
 -    _CFRuntimeSetInstanceTypeIDAndIsa(ht, typeID);
 +    __CFDictionarySetType(ht, false);
++    if (small && numValues == 1) __CFPearSetSingleObjectClass(ht, 0);
      if (__CFOASafe) __CFSetLastAllocationEventName(ht, "CFDictionary (immutable)");
      return (CFDictionaryRef)ht;
  }
-@@ -150,7 +160,7 @@
+@@ -150,7 +165,7 @@
          if (capacity > 1000) capacity = 1000;
          CFBasicHashSetCapacity(ht, capacity);
      }
@@ -44,7 +56,17 @@
      if (__CFOASafe) __CFSetLastAllocationEventName(ht, "CFDictionary (mutable)");
      return (CFMutableDictionaryRef)ht;
  }
-@@ -171,7 +181,7 @@
+@@ -166,12 +181,17 @@
+     } else if (CF_IS_SWIFT(typeID, other)) {
+         ht = (CFBasicHashRef)CF_SWIFT_CALLV(other, NSObject.copyWithZone, nil);
+     } else { // non-objc types
++        // pearOS: an immutable copy of an empty mutable dictionary of CF objects is the shared __NSDictionary0 on macOS
++        if (CFBasicHashIsMutable((CFBasicHashRef)other) && CFBasicHashGetCount((CFBasicHashRef)other) == 0 &&
++            __CFPearUsesDefaultAllocator(allocator) &&
++            __CFDictionaryGetValueCallbacks((CFSetRef)other).retain == kCFTypeDictionaryValueCallBacks.retain)
++            return (CFDictionaryRef)__CFPearEmptyDictionary();
+         ht = CFBasicHashCreateCopy(allocator, (CFBasicHashRef)other);
+         markImmutable = true;
      }
      if (ht && markImmutable) {
          CFBasicHashMakeImmutable(ht);
@@ -53,7 +75,7 @@
          if (__CFOASafe) __CFSetLastAllocationEventName(ht, "CFDictionary (immutable)");
          return (CFDictionaryRef)ht;
      }
-@@ -205,7 +215,7 @@
+@@ -205,7 +225,7 @@
          ht = CFBasicHashCreateCopy(allocator, (CFBasicHashRef)other);
      }
      if (!ht) return NULL;

@@ -22,12 +22,17 @@ extern void _CFAutoreleasePoolPop(uintptr_t pool);
 
 extern int __CFConstantStringClassReference[];
 // pearOS: the dictionaries and arrays of CF objects have the classes __NSDictionaryI/M and __NSArrayI/M, as on macOS (CFReefMisc.c)
-extern __attribute__((visibility("hidden"))) uintptr_t __CFPearConcreteClass[2][2];   // [array][mutable]
+extern __attribute__((visibility("hidden"))) uintptr_t __CFPearConcreteClass[2][3];   // [array][immutable, mutable, one element]
+CF_PRIVATE void __CFPearSetSingleObjectClass(CFTypeRef cf, int array);
+CF_PRIVATE CFTypeRef __CFPearEmptyArray(void);
+CF_PRIVATE CFTypeRef __CFPearEmptyDictionary(void);
+CF_PRIVATE CFTypeRef __CFPearTaggedDate(CFAbsoluteTime at);
+CF_PRIVATE Boolean __CFPearUsesDefaultAllocator(CFAllocatorRef allocator);
 CF_PRIVATE void __CFPearSetConcreteClass(CFTypeRef cf, int array, Boolean mutable);
 CF_INLINE int __CFPearIsConcreteClass(CFTypeID typeID, uintptr_t isa) {
     if (typeID != _kCFRuntimeIDCFDictionary && typeID != _kCFRuntimeIDCFArray) return 0;
     int array = typeID == _kCFRuntimeIDCFArray;
-    return isa == __CFPearConcreteClass[array][0] || isa == __CFPearConcreteClass[array][1];
+    return isa == __CFPearConcreteClass[array][0] || isa == __CFPearConcreteClass[array][1] || isa == __CFPearConcreteClass[array][2];
 }
 
 CF_INLINE int __CFIsObjC(CFTypeID typeID, const void *obj) {

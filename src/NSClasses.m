@@ -1808,6 +1808,14 @@ static void reefCacheDiscard(NSCache *cache, struct CacheEntry *entry) {
 @end
 @implementation __NSArrayM
 @end
+@interface __NSSingleEntryDictionaryI : __NSCFDictionary
+@end
+@implementation __NSSingleEntryDictionaryI
+@end
+@interface __NSSingleObjectArrayI : __NSCFArray
+@end
+@implementation __NSSingleObjectArrayI
+@end
 
 // The empty array and dictionary singletons: two objects of one word (the isa, the classes below) and the exported pointers to them.
 extern struct { Class isa; } __NSArray0__struct __asm__("___NSArray0__struct");
@@ -2096,7 +2104,7 @@ __asm__(".section __DATA,__const\n"
 
 - (unsigned long)hash
 {
-    return (unsigned long)(long)[self timeIntervalSinceReferenceDate];
+    return _CFHashDouble([self timeIntervalSinceReferenceDate]);
 }
 
 - (id)copyWithZone:(struct _NSZone *)a0

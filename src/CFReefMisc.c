@@ -125,7 +125,22 @@ CF_PRIVATE void __reefRaiseIndex(id object, SEL selector, unsigned long index, u
     __builtin_trap();
 }
 
-__attribute__((visibility("hidden"))) uintptr_t __CFPearConcreteClass[2][2];
+__attribute__((visibility("hidden"))) uintptr_t __CFPearConcreteClass[2][3];
+
+CF_PRIVATE void __CFPearSetSingleObjectClass(CFTypeRef cf, int array) {
+    uintptr_t isa = __CFPearConcreteClass[array][2];
+    if (isa) *(uintptr_t *)cf = isa;
+}
+
+// macOS shares one object for an empty array and one for an empty dictionary (the classes are in NSClasses.m)
+extern struct { Class isa; } __NSArray0__struct __asm__("___NSArray0__struct");
+extern struct { Class isa; } __NSDictionary0__struct __asm__("___NSDictionary0__struct");
+CF_PRIVATE CFTypeRef __CFPearEmptyArray(void) { return (CFTypeRef)&__NSArray0__struct; }
+CF_PRIVATE CFTypeRef __CFPearEmptyDictionary(void) { return (CFTypeRef)&__NSDictionary0__struct; }
+
+CF_PRIVATE Boolean __CFPearUsesDefaultAllocator(CFAllocatorRef allocator) {
+    return allocator == kCFAllocatorSystemDefault || (!allocator && CFAllocatorGetDefault() == kCFAllocatorSystemDefault);
+}
 
 CF_PRIVATE void __CFPearSetConcreteClass(CFTypeRef cf, int array, Boolean mutable) {
     uintptr_t isa = __CFPearConcreteClass[array][mutable ? 1 : 0];
@@ -151,9 +166,10 @@ CF_PRIVATE void __CFBridgeInitialize(void) {
     const void *type = objc_getClass("__NSCFType");
     for (CFTypeID idx = 0; idx < 1024; idx++) _CFRuntimeBridgeTypeToClass(idx, type);
     for (CFIndex idx = 0; idx < sizeof(classes) / sizeof(classes[0]); idx++) _CFRuntimeBridgeTypeToClass(classes[idx].typeID, objc_getClass(classes[idx].className));
-    static const char *const concrete[2][2] = {{"__NSDictionaryI", "__NSDictionaryM"}, {"__NSArrayI", "__NSArrayM"}};
+    static const char *const concrete[2][3] = {{"__NSDictionaryI", "__NSDictionaryM", "__NSSingleEntryDictionaryI"},
+                                               {"__NSArrayI", "__NSArrayM", "__NSSingleObjectArrayI"}};
     for (int a = 0; a < 2; a++)
-        for (int m = 0; m < 2; m++) __CFPearConcreteClass[a][m] = (uintptr_t)objc_getClass(concrete[a][m]);
+        for (int m = 0; m < 3; m++) __CFPearConcreteClass[a][m] = (uintptr_t)objc_getClass(concrete[a][m]);
     // kCFNull is a static object of the class NSNull (of Foundation: when it is not loaded the object has none, and CoreFoundation alone works with that)
     extern const CFNullRef kCFNull;
     *(uintptr_t *)kCFNull = (uintptr_t)objc_getClass("NSNull");

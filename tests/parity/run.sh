@@ -5,7 +5,7 @@
 #   sh run.sh run BIN OUT [FWDIR]   run them; FWDIR holds our CoreFoundation.framework (DYLD_FRAMEWORK_PATH); without it: Apple's
 #   sh run.sh compare APPLE OURS    line-by-line comparison of two runs: per program, lines of Apple's output that ours repeats
 H="$(cd "$(dirname "$0")" && pwd)"
-TESTS="types strings plist collections dates url runloop bundle spi urlenum files encodings enc8 spi2 pasteboard urlspi spi3 spi4 urlres classes fileref spi5 spi6 spi7 spi8 spi9 spi10 spi11 spi12 bridge tzname statdir uba cls spi13 spi14 spi15 constants"
+TESTS="types strings plist collections dates url runloop bundle spi urlenum files encodings enc8 spi2 pasteboard urlspi spi3 spi4 urlres classes fileref spi5 spi6 spi7 spi8 spi9 spi10 spi11 spi12 bridge tzname statdir uba cls spi13 spi14 spi15 constants cls2"
 case "$1" in
 build)
 	mkdir -p "$2"

@@ -124,3 +124,58 @@ static CFNumberRef heapNumber(id self) {
 __attribute__((constructor)) static void __CFPearRegisterTaggedNumbers(void) {
     _objc_registerTaggedPointerClass(3 /* OBJC_TAG_NSNumber */, objc_getClass("__CFPearTaggedNumber"));
 }
+
+// Tagged dates.  macOS answers a tagged pointer (tag 6, class __NSTaggedDate) for a time whose binary exponent is -80 ... 47:
+// ((payload << 4) | 0xd) ^ objc_debug_taggedpointer_obfuscator.  The payload is the sign (bit 59), the exponent minus 0x3ef as a
+// 7 bit signed number (bits 52-58) and the 52 bits of the fraction; 0 is +0.0 and all ones is -0.0 (which reads back as
+// -0x1.fffffffffffffp-17, as on macOS).  From CFDateCreate and decodeTaggedTimeInterval of macOS 26.7.2.
+@interface NSDate : NSObject
+@end
+@interface __NSTaggedDate : NSDate
+@end
+
+static Boolean __CFPearTaggedDates;
+
+static double decodeTime(uint64_t v) {
+    if (v == 0) return 0.0;
+    union { uint64_t u; double d; } r;
+    if (v == UINT64_MAX) { r.u = 0xbeefffffffffffffULL; return r.d; }
+    uint64_t low = (v & ((1ULL << 52) - 1)) | ((v << 4) & 0x8000000000000000ULL);
+    uint64_t exponent = (uint64_t)((int64_t)(v << 5) >> 5) & 0xfff0000000000000ULL;
+    r.u = exponent + low + 0x3ef0000000000000ULL;
+    return r.d;
+}
+
+CF_PRIVATE CFTypeRef __CFPearTaggedDate(CFAbsoluteTime at) {
+    if (!__CFPearTaggedDates) return NULL;
+    union { uint64_t u; double d; } t = {.d = at};
+    uint64_t v = 0;
+    if (t.u == 0x8000000000000000ULL) {
+        v = UINT64_MAX;
+    } else if (t.u != 0) {
+        int exponent = (int)((t.u >> 52) & 0x7ff) - 0x3ef;
+        if (exponent < -64 || exponent > 63) return NULL;
+        v = ((t.u >> 4) & 0x0800000000000000ULL) | ((uint64_t)(exponent & 0x7f) << 52) | (t.u & ((1ULL << 52) - 1));
+        if (v == 0) return NULL;
+    }
+    return (CFTypeRef)(uintptr_t)(((v << 4) | 0xd) ^ objc_debug_taggedpointer_obfuscator);
+}
+
+@implementation __NSTaggedDate
+- (double)timeIntervalSinceReferenceDate { return decodeTime((uint64_t)((uintptr_t)self ^ objc_debug_taggedpointer_obfuscator) >> 4); }
+- (id)retain { return self; }
+- (oneway void)release {}
+- (id)autorelease { return self; }
+- (unsigned long)retainCount { return LONG_MAX; }
+- (BOOL)allowsWeakReference { return 1; }
+- (BOOL)retainWeakReference { return 1; }
+- (BOOL)_tryRetain { return 1; }
+- (BOOL)_isDeallocating { return 0; }
+- (id)copyWithZone:(void *)zone { return self; }
+- (Class)classForCoder { return objc_getClass("NSDate"); }
+@end
+
+__attribute__((constructor)) static void __CFPearRegisterTaggedDates(void) {
+    _objc_registerTaggedPointerClass(6 /* OBJC_TAG_NSDate */, objc_getClass("__NSTaggedDate"));
+    __CFPearTaggedDates = 1;
+}

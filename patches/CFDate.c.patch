@@ -1,0 +1,21 @@
+--- CFDate.c
++++ CFDate.c
+@@ -135,7 +135,7 @@
+ 
+ static CFHashCode __CFDateHash(CFTypeRef cf) {
+     CFDateRef date = (CFDateRef)cf;
+-    return (CFHashCode)(float)floor(date->_time);
++    return _CFHashDouble(date->_time);   // pearOS: as macOS (the hash of the same number)
+ }
+ 
+ static CFStringRef __CFDateCopyDescription(CFTypeRef cf) {
+@@ -184,6 +184,9 @@
+ }
+ 
+ CFDateRef CFDateCreate(CFAllocatorRef allocator, CFAbsoluteTime at) {
++    // pearOS: macOS answers a tagged pointer (__NSTaggedDate) when the time fits in one, whatever the allocator
++    CFDateRef tagged = (CFDateRef)__CFPearTaggedDate(at);
++    if (tagged) return tagged;
+     CFDateRef memory; 
+     uint32_t size;
+     size = sizeof(struct __CFDate) - sizeof(CFRuntimeBase);

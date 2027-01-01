@@ -18,7 +18,37 @@
      if (__CFOASafe) __CFSetLastAllocationEventName(memory, "CFArray (immutable)");
      return (CFArrayRef)memory;
  }
-@@ -508,6 +512,7 @@
+@@ -445,7 +449,12 @@
+ #if DEFINE_CREATION_METHODS
+ 
+ CFArrayRef CFArrayCreate(CFAllocatorRef allocator, const void **values, CFIndex numValues, const CFArrayCallBacks *callBacks) {
+-    return __CFArrayCreate0(allocator, values, numValues, callBacks);
++    // pearOS: macOS gives one shared __NSArray0 for an empty array of CF objects and a __NSSingleObjectArrayI for one of them
++    Boolean shared = callBacks == &kCFTypeArrayCallBacks && __CFPearUsesDefaultAllocator(allocator);
++    if (shared && numValues == 0) return (CFArrayRef)__CFPearEmptyArray();
++    CFArrayRef result = __CFArrayCreate0(allocator, values, numValues, callBacks);
++    if (shared && numValues == 1) __CFPearSetSingleObjectClass(result, 1);
++    return result;
+ }
+ 
+ CFMutableArrayRef CFArrayCreateMutable(CFAllocatorRef allocator, CFIndex capacity, const CFArrayCallBacks *callBacks) {
+@@ -453,7 +462,14 @@
+ }
+ 
+ CFArrayRef CFArrayCreateCopy(CFAllocatorRef allocator, CFArrayRef array) {
+-    return __CFArrayCreateCopy0(allocator, array);
++    // pearOS: as CFArrayCreate
++    Boolean shared = __CFPearUsesDefaultAllocator(allocator) &&
++        (CF_IS_OBJC(_kCFRuntimeIDCFArray, array) || __CFArrayGetCallBacks(array)->retain == kCFTypeArrayCallBacks.retain);
++    CFIndex count = shared ? CFArrayGetCount(array) : -1;
++    if (count == 0) return (CFArrayRef)__CFPearEmptyArray();
++    CFArrayRef result = __CFArrayCreateCopy0(allocator, array);
++    if (count == 1) __CFPearSetSingleObjectClass(result, 1);
++    return result;
+ }
+ 
+ CFMutableArrayRef CFArrayCreateMutableCopy(CFAllocatorRef allocator, CFIndex capacity, CFArrayRef array) {
+@@ -508,6 +524,7 @@
  
  const void *CFArrayGetValueAtIndex(CFArrayRef array, CFIndex idx) {
      CF_SWIFT_FUNCDISPATCHV(CFArrayGetTypeID(), const void *, (CFSwiftRef)array, NSArray.objectAtIndex, idx);
