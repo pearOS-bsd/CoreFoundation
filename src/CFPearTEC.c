@@ -3,7 +3,7 @@
 //
 // The "platform" string encoding converters.  CoreFoundation of macOS asks CarbonCore's Text Encoding Converter first and ICU only for
 // what it refuses (Mac Japanese, Chinese, Korean, EUC, ISO 2022 ... have no ICU converter that gives the same bytes).  CarbonCore is
-// looked up when it is needed, as Apple's does; without it ICU serves what it can.  From __CFStringEncodingGetExternalConverter,
+// looked up when it is needed, and the NoInit entry points are called, as Apple's does (they substitute where the others transliterate); without it ICU serves what it can.  From __CFStringEncodingGetExternalConverter,
 // __CFStringEncodingPlatformUnicodeToBytes, ...BytesToUnicode and ...CreateListOfAvailablePlatformConverters of macOS 26.7.2.
 #include <dlfcn.h>
 #include <stdint.h>
@@ -49,14 +49,14 @@ static Boolean load(void) {
     static dispatch_once_t once;
     static Boolean ok;
     dispatch_once(&once, ^{
-        tec.createToUnicode = (CreateInfo)__CFPearCarbon("CreateTextToUnicodeInfo");
-        tec.createFromUnicode = (CreateInfo)__CFPearCarbon("CreateUnicodeToTextInfo");
-        tec.disposeToUnicode = (DisposeInfo)__CFPearCarbon("DisposeTextToUnicodeInfo");
-        tec.disposeFromUnicode = (DisposeInfo)__CFPearCarbon("DisposeUnicodeToTextInfo");
-        tec.toUnicode = (Convert)__CFPearCarbon("ConvertFromTextToUnicode");
-        tec.fromUnicode = (Convert)__CFPearCarbon("ConvertFromUnicodeToText");
-        tec.count = (OSStatus (*)(uint32_t, const UnicodeMapping *, unsigned long *))__CFPearCarbon("CountUnicodeMappings");
-        tec.query = (OSStatus (*)(uint32_t, const UnicodeMapping *, unsigned long, unsigned long *, UnicodeMapping *))__CFPearCarbon("QueryUnicodeMappings");
+        tec.createToUnicode = (CreateInfo)__CFPearCarbon("CreateTextToUnicodeInfoNoInit");
+        tec.createFromUnicode = (CreateInfo)__CFPearCarbon("CreateUnicodeToTextInfoNoInit");
+        tec.disposeToUnicode = (DisposeInfo)__CFPearCarbon("DisposeTextToUnicodeInfoNoInit");
+        tec.disposeFromUnicode = (DisposeInfo)__CFPearCarbon("DisposeUnicodeToTextInfoNoInit");
+        tec.toUnicode = (Convert)__CFPearCarbon("ConvertFromTextToUnicodeNoInit");
+        tec.fromUnicode = (Convert)__CFPearCarbon("ConvertFromUnicodeToTextNoInit");
+        tec.count = (OSStatus (*)(uint32_t, const UnicodeMapping *, unsigned long *))__CFPearCarbon("CountUnicodeMappingsNoInit");
+        tec.query = (OSStatus (*)(uint32_t, const UnicodeMapping *, unsigned long, unsigned long *, UnicodeMapping *))__CFPearCarbon("QueryUnicodeMappingsNoInit");
         tec.base = (uint32_t (*)(uint32_t))__CFPearCarbon("GetTextEncodingBase");
         ok = tec.createToUnicode && tec.createFromUnicode && tec.disposeToUnicode && tec.disposeFromUnicode && tec.toUnicode && tec.fromUnicode;
     });
