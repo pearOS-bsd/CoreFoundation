@@ -1,0 +1,27 @@
+--- CFBundle_InfoPlist.c
++++ CFBundle_InfoPlist.c
+@@ -1036,6 +1036,9 @@
+     return CFBundleGetLocalInfoDictionary(bundle);
+ }
+ 
++// pearOS: defined in CFBundle_Strings.c
++CF_PRIVATE CFDictionaryRef __CFPearCopyLoctable(CFBundleRef bundle, CFStringRef tableName, CFStringRef localizationName, CFURLRef *outURL);
++
+ CFDictionaryRef CFBundleGetLocalInfoDictionary(CFBundleRef bundle) {
+     CF_ASSERT_TYPE(_kCFRuntimeIDCFBundle, bundle);
+     CFDictionaryRef localInfoDict = NULL;
+@@ -1064,6 +1067,14 @@
+ #pragma GCC diagnostic pop
+             CFRelease(url);
+         }
++        // pearOS: macOS applications have InfoPlist.loctable (localization -> strings) in place of InfoPlist.strings
++        if (!localInfoDict) {
++            CFDictionaryRef table = __CFPearCopyLoctable(bundle, _CFBundleLocalInfoName, NULL, NULL);
++            if (table) {
++                localInfoDict = CFDictionaryCreateMutableCopy(kCFAllocatorSystemDefault, 0, table);
++                CFRelease(table);
++            }
++        }
+         if (localInfoDict) _CFBundleInfoPlistProcessInfoDictionary((CFMutableDictionaryRef)localInfoDict);
+         // remain locked here until we exit the if statement.
+         __CFLock(&bundle->_lock);

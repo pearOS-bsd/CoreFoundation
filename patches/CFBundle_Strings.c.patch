@@ -4,7 +4,7 @@
  }
  
  
-+static CFDictionaryRef __CFPearCopyLoctable(CFBundleRef bundle, CFStringRef tableName, CFStringRef localizationName, CFURLRef *outURL) {
++CF_PRIVATE CFDictionaryRef __CFPearCopyLoctable(CFBundleRef bundle, CFStringRef tableName, CFStringRef localizationName, CFURLRef *outURL) {
 +    CFURLRef url = CFBundleCopyResourceURL(bundle, tableName, CFSTR("loctable"), NULL);
 +    if (!url) return NULL;
 +    CFDictionaryRef result = NULL;
