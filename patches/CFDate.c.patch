@@ -5,7 +5,7 @@
  static CFHashCode __CFDateHash(CFTypeRef cf) {
      CFDateRef date = (CFDateRef)cf;
 -    return (CFHashCode)(float)floor(date->_time);
-+    return _CFHashDouble(date->_time);   // pearOS: as macOS (the hash of the same number)
++    return date->_time != date->_time ? 0 : _CFHashDouble(date->_time);   // pearOS: as macOS (the hash of the number, 0 for NaN)
  }
  
  static CFStringRef __CFDateCopyDescription(CFTypeRef cf) {

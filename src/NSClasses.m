@@ -2104,7 +2104,8 @@ __asm__(".section __DATA,__const\n"
 
 - (unsigned long)hash
 {
-    return _CFHashDouble([self timeIntervalSinceReferenceDate]);
+    double t = [self timeIntervalSinceReferenceDate];
+    return t != t ? 0 : _CFHashDouble(t);
 }
 
 - (id)copyWithZone:(struct _NSZone *)a0

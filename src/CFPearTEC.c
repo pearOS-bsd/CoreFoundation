@@ -8,7 +8,7 @@
 #include <dlfcn.h>
 #include <stdint.h>
 #include <dispatch/dispatch.h>
-#include <CoreFoundation/CFBase.h>
+#include "CFBase.h"
 
 // CarbonCore of the system, loaded when first asked for (also CFPearBundle.c's Resource Manager calls)
 CF_PRIVATE void *__CFPearCarbon(const char *name) {
