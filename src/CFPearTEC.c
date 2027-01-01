@@ -99,9 +99,12 @@ static CFIndex convert(Convert call, void *info, const uint8_t *in, unsigned lon
 // The encodings for which CoreFoundation of macOS has tables of its own (CFStringEncodingConverterFindBootstrap).  Their lossy
 // conversion is CF's: no transliteration, one loss byte for each UniChar the encoding lacks (a surrogate pair gets two).
 static Boolean hasOwnTables(uint32_t e) {
-    return (e >= 1 && e <= 7) || e == 0x19 || e == 0x1d || e == 0x23 || e == 0x98 || (e >= 0x200 && e <= 0x20f) || (e >= 0x400 && e <= 0x422) ||
-           (e >= 0x500 && e <= 0x508) || e == 0x820 || e == 0x840 || e == 0x920 || e == 0x930 || e == 0x940 || (e >= 0xa01 && e <= 0xa05) ||
-           (e >= 0xbf0 && e <= 0xbf4);
+    static const uint16_t list[] = {1, 2, 3, 6, 7, 0x19, 0x1d, 0x23, 0x98, 0x202, 0x205, 0x206, 0x207, 0x208, 0x209, 0x20a, 0x20b, 0x20d, 0x20e, 0x20f,
+                                    0x400, 0x405, 0x406, 0x410, 0x412, 0x414, 0x416, 0x41b, 0x41d, 0x420, 0x422, 0x501, 0x502, 0x503, 0x504, 0x505, 0x506,
+                                    0x507, 0x508, 0x820, 0x840, 0x920, 0x930, 0x940, 0xa01, 0xa02, 0xa03, 0xa04, 0xa05, 0xbf0, 0xbf1, 0xbf2, 0xbf4};
+    for (unsigned i = 0; i < sizeof list / sizeof *list; i++)
+        if (list[i] == e) return true;
+    return false;
 }
 
 static CFIndex lossyToBytes(void *info, uint32_t control, uint8_t lossByte, const UniChar *characters, unsigned long numChars, unsigned long capacity,
@@ -123,7 +126,17 @@ static CFIndex lossyToBytes(void *info, uint32_t control, uint8_t lossByte, cons
             result = kInsufficientBuffer;
             break;
         }
-        if (capacity) bytes[written] = lossByte;
+        if (capacity) {
+            // the converter stopped at the end of the buffer with another status: the character fits a larger one
+            uint8_t scratch[16];
+            unsigned long one = 0, size = 0;
+            if (capacity - written < sizeof scratch && characters[done] >= 0x80 &&
+                convert(tec.fromUnicode, info, (const uint8_t *)(characters + done), 2, control, sizeof scratch, scratch, &one, &size) == kSuccess) {
+                result = kInsufficientBuffer;
+                break;
+            }
+            bytes[written] = lossByte;
+        }
         written++;
         done++;
     }
