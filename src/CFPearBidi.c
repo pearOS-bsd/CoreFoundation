@@ -165,7 +165,7 @@ static int8_t statisticalDirection(const UChar *text, CFIndex length) {
     return 0;
 }
 
-// levels and resolved (either may be NULL for resolved only) are for range; a paragraph takes its direction from all of its text
+// levels and resolved (which may be NULL) are for range; a line takes its direction from all of its text
 EXPORT Boolean CFAttributedStringGetStatisticalWritingDirections(CFAttributedStringRef string, CFRange range, int8_t direction, uint8_t *levels, uint8_t *resolved) {
     if (direction != -1) return CFAttributedStringGetBidiLevelsAndResolvedDirections(string, range, direction, levels, resolved);
     if (!string) { CFLog(kCFLogLevelError, CFSTR("attributedString cannot be NULL")); return false; }
@@ -176,7 +176,7 @@ EXPORT Boolean CFAttributedStringGetStatisticalWritingDirections(CFAttributedStr
     CFStringRef s = CFAttributedStringGetString(string);
     for (CFIndex at = range.location, next; at < range.location + range.length; at = next) {
         CFIndex begin = 0, end = 0;
-        CFStringGetParagraphBounds(s, CFRangeMake(at, 1), &begin, &end, NULL);
+        CFStringGetLineBounds(s, CFRangeMake(at, 1), &begin, &end, NULL);	// U+2028 ends one too, as on the Mac
         next = end < range.location + range.length ? end : range.location + range.length;
         UChar *text = malloc((end - begin) * sizeof *text);
         CFStringGetCharacters(s, CFRangeMake(begin, end - begin), text);

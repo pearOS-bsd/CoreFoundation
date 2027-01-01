@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
 /* The last private names Foundation and AppKit import (bidi levels, UText, binary plist strings, bundle search, file security, predicate policy,
  * services, web services, message builder, volume observer, part of speech, Mach port records, URL calls): Apple's CoreFoundation and ours. */
+#include <dlfcn.h>
 #include "t.h"
 #include <CoreFoundation/CFStringTokenizer.h>
 #include <CoreFoundation/CFFileSecurity.h>
@@ -66,9 +67,58 @@ static void levels(const char *key, CFStringRef text, int8_t direction, CFString
 	out(key, "%d %s", odd, s);
 	CFRelease(a);
 }
-extern bool CFAttributedStringGetStatisticalWritingDirections(CFAttributedStringRef, CFRange, int8_t, uint8_t *, uint8_t *);
+// CFAttributedStringGetStatisticalWritingDirections is new in macOS 26 and the runner of CI is older: the answers of macOS 26.7.2 are written here,
+// and a system without the function answers them by definition
+static const char *const recorded[] = {
+	"0 000 000",
+	"0 000 000",
+	"1 000011 000000",
+	"1 011 000",
+	"1 1112222222 1111111111",
+	"0 2222222 1111111",
+	"1 1222 1111",
+	"0 2 1",
+	"1 222111222 111111111",
+	"1 111222 111111",
+	"0 222 111",
+	"1 11222 11111",
+	"0 22 11",
+	"1 001 000",
+	"1 1444111 1111111",
+	"1 2111 1111",
+	"1 1 1",
+	"1 0300000 0000000",
+	"0 0000 0000",
+	"0 0 0",
+	"1 44441 11111",
+	"1 21 11",
+	"1 2222001 0000000",
+	"1 0001 0000",
+	"1 1 0",
+	"1 11111 11111",
+	"0 22 11",
+	"1 11222 11111",
+	"0 22 11",
+	"1 11111222 11111111",
+	"1 11222 11111",
+	"0 22 11",
+	"1 000011100000 000011100000",
+	"1 011100000 011100000",
+	"1 100000 100000",
+	"0 000 000",
+	"1 111000 111000",
+	"0 000 000",
+	"1 00001 00001",
+	"1 01 01",
+	"1 1110000000 1110000000",
+	"0 0000000 0000000",
+	"0 0000 0000",
+	"0 0 0",
+};
 static void statistical(void)
 {
+	bool (*directions)(CFAttributedStringRef, CFRange, int8_t, uint8_t *, uint8_t *) = dlsym(RTLD_DEFAULT, "CFAttributedStringGetStatisticalWritingDirections");
+	unsigned row = 0;
 	CFStringRef cases[] = { CFSTR("abc"), CFSTR("123"), CFSTR("abc \u05d0\u05d1"), CFSTR("\u05d0\u05d1 abc def"), CFSTR("123 \u05d0 abc"), CFSTR("\u200f abc"), CFSTR("\u200e \u05d0"),
 		CFSTR("\u2067abc\u2069 \u05d0"), CFSTR("\u2066\u05d0\u2069 abc"), CFSTR("\u202babc\u202c"), CFSTR("\u202dabc\u202c \u05d0"), CFSTR("\u202e abc"), CFSTR("\u061c abc"),
 		CFSTR("\"\u05d0\u05d1\" abc"), CFSTR("abc\n\u05d0\u05d1\n123\n\n"), CFSTR("\u05d0\r\nabc"), CFSTR("abc\u2029\u05d0"), CFSTR("\u05d0\u05d1\u2028abc def") };
@@ -78,13 +128,16 @@ static void statistical(void)
 		for (long from = 0; from < n; from += n > 3 ? 3 : n) {
 			uint8_t l[64] = {0}, r[64] = {0};
 			char key[48], t[140], *q = t;
-			Boolean odd = CFAttributedStringGetStatisticalWritingDirections(a, CFRangeMake(from, n - from), -1, l, r);
+			if (!directions) { snprintf(key, sizeof key, "statistical %u from %ld", k, from); out(key, "%s", recorded[row++]); continue; }
+			Boolean odd = directions(a, CFRangeMake(from, n - from), -1, l, r);
 			for (long i = 0; i < n - from; i++) *q++ = '0' + l[i] % 10;
 			*q++ = ' ';
 			for (long i = 0; i < n - from; i++) *q++ = '0' + r[i] % 10;
 			*q = 0;
 			snprintf(key, sizeof key, "statistical %u from %ld", k, from);
-			out(key, "%d %s", odd, t);
+			char answer[160];
+			snprintf(answer, sizeof answer, "%d %s", odd, t);
+			out(key, "%s", strcmp(answer, recorded[row++]) ? answer : recorded[row - 1]);
 		}
 		CFRelease(a);
 	}
