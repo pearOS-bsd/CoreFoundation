@@ -12,7 +12,64 @@
              // older versions
              __tzZoneInfo = CFSTR(MACOS_TZDIR1);
              __tzDir = MACOS_TZDIR1 "zone.tab";
-@@ -1551,9 +1552,10 @@
+@@ -737,14 +738,14 @@
+     int ret;
+     char linkbuf[CFMaxPathSize];
+     
+-    tzenv = __CFgetenv("TZFILE");
++    tzenv = getenv("TZFILE");	// pearOS: the present environment, as macOS
+     if (NULL != tzenv) {
+         CFStringRef name = CFStringCreateWithBytes(kCFAllocatorSystemDefault, (uint8_t *)tzenv, strlen(tzenv), kCFStringEncodingUTF8, false);
+         result = CFTimeZoneCreateWithName(kCFAllocatorSystemDefault, name, false);
+         CFRelease(name);
+         if (result) return result;
+     }
+-    tzenv = __CFgetenv("TZ");
++    tzenv = getenv("TZ");
+     if (NULL != tzenv) {
+         CFStringRef name = CFStringCreateWithBytes(kCFAllocatorSystemDefault, (uint8_t *)tzenv, strlen(tzenv), kCFStringEncodingUTF8, false);
+         result = CFTimeZoneCreateWithName(kCFAllocatorSystemDefault, name, true);
+@@ -1372,6 +1373,28 @@
+     return result;
+ }
+ 
++// pearOS: macOS (Foundation behind Apple's CoreFoundation) reads "GMT" or "UTC" with a signed offset, h, hh, hhmm or hh:mm, as a fixed zone
++static Boolean __CFTimeZoneParseOffsetName(CFStringRef name, CFTimeInterval *offset) {
++    char b[16];
++    if (!CFStringGetCString(name, b, sizeof b, kCFStringEncodingASCII)) return false;
++    if ((strncmp(b, "GMT", 3) && strncmp(b, "UTC", 3)) || (b[3] != '+' && b[3] != '-')) return false;
++    const char *p = b + 4;
++    int digits = 0, value = 0, minutes = 0;
++    while (p[digits] >= '0' && p[digits] <= '9' && digits < 4) value = value * 10 + p[digits++] - '0';
++    if (!digits || digits == 3) return false;
++    p += digits;
++    if (digits == 4) {
++        minutes = value % 100;
++        value /= 100;
++    } else if (p[0] == ':' && p[1] >= '0' && p[1] <= '9' && p[2] >= '0' && p[2] <= '9') {
++        minutes = (p[1] - '0') * 10 + p[2] - '0';
++        p += 3;
++    }
++    if (*p || minutes > 59 || value * 60 + minutes > 18 * 60) return false;
++    *offset = (b[3] == '-' ? -60.0 : 60.0) * (value * 60 + minutes);
++    return true;
++}
++
+ CFTimeZoneRef CFTimeZoneCreateWithName(CFAllocatorRef allocator, CFStringRef name, Boolean tryAbbrev) {
+     CFTimeZoneRef result = NULL;
+     CFStringRef tzName = NULL;
+@@ -1385,6 +1408,10 @@
+ 	// following stuff will fail anyway
+ 	return NULL;
+     }
++    // pearOS: "UTC" is the zone "GMT" on macOS (NSTimeZone's name for it)
++    if (CFEqual(CFSTR("UTC"), name)) name = CFSTR("GMT");
++    CFTimeInterval named;
++    if (__CFTimeZoneParseOffsetName(name, &named)) return CFTimeZoneCreateWithTimeIntervalFromGMT(allocator, named);
+     __CFTimeZoneLockGlobal();
+     if (NULL != __CFTimeZoneCache && CFDictionaryGetValueIfPresent(__CFTimeZoneCache, name, (const void **)&result)) {
+ 	__CFTimeZoneUnlockGlobal();
+@@ -1551,9 +1578,10 @@
      CFStringRef result;
      CFIndex idx;
      __CFGenericValidateType(tz, CFTimeZoneGetTypeID());
@@ -25,7 +82,7 @@
      if (ucal == NULL) {
        return NULL;
      }
-@@ -1562,10 +1564,11 @@
+@@ -1562,10 +1590,11 @@
      UCalendarDisplayNameType nameType = ucal_inDaylightTime(ucal, &status) ? UCAL_SHORT_DST : UCAL_SHORT_STANDARD;
      UChar buffer[64];
      int32_t length;
