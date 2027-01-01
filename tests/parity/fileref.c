@@ -36,6 +36,18 @@ int main(int argc, char **argv) {
     e = 0; p("missing", CFURLCreateFileReferenceURL(0, missing, &e)); if (e) printf("err %ld\n", CFErrorGetCode(e));
     CFDataRef bm = CFURLCreateBookmarkData(0, u, 0, 0, 0, &e);
     printf("bookmark %d\n", bm && CFDataGetLength(bm) > 100);
+    // FSRefs are CarbonCore's on macOS: URL -> FSRef -> URL, and against FSRefMakePath
+    struct { unsigned char hidden[80]; } fsref;
+    void *carbon = dlopen("/System/Library/Frameworks/CoreServices.framework/CoreServices", RTLD_LAZY);
+    int (*makePath)(const void *, UInt8 *, UInt32) = carbon ? (int (*)(const void *, UInt8 *, UInt32))dlsym(carbon, "FSRefMakePath") : 0;
+    const char *paths[] = {"/tmp/frt/a", "/tmp/frt", "/tmp", "/tmp/frt/none"};
+    for (int i = 0; makePath && i < 4; i++) {
+        CFURLRef pu = CFURLCreateFromFileSystemRepresentation(0, (const UInt8 *)paths[i], strlen(paths[i]), false);
+        Boolean ok = CFURLGetFSRef(pu, (void *)&fsref);
+        char made[1024] = "";
+        printf("fsref %s: %d %d %s\n", paths[i], ok, ok ? makePath(&fsref, (UInt8 *)made, sizeof made) : 0, made);
+        if (ok) p("fsref url", CFURLCreateFromFSRef(0, (void *)&fsref));
+    }
     if (argc > 1) return 0;
     rename("/tmp/frt/a", "/tmp/frt/b");
     p("moved", r ? CFURLCreateFilePathURL(0, r, 0) : 0);

@@ -10,6 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <dlfcn.h>
 
 extern Class objc_getClass(const char *name);
 extern Class object_getClass(id obj);
@@ -268,6 +269,31 @@ Boolean _CFFSRefGetPath(const FSRef *ref, char *path, size_t size) {
     return false;
 }
 
+#ifdef CF_APPLE_PATHS
+// On macOS an FSRef is CarbonCore's: these two only convert through the path (as Apple's, which call into CarbonCore).
+static void *carbonCore(const char *name) {
+    void *handle = dlopen("/System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/CarbonCore.framework/Versions/A/CarbonCore", RTLD_LAZY);
+    return handle ? dlsym(handle, name) : NULL;
+}
+
+Boolean CFURLGetFSRef(CFURLRef url, FSRef *fsRef) {
+    static int (*make)(const UInt8 *, UInt32, FSRef *, Boolean *);
+    char path[1024];
+    if (!make) make = (int (*)(const UInt8 *, UInt32, FSRef *, Boolean *))carbonCore("FSPathMakeRefWithOptions");
+    if (!make || !url || !CFURLGetFileSystemRepresentation(url, true, (UInt8 *)path, sizeof(path))) return false;
+    return make((const UInt8 *)path, 1 /* do not follow a link at the end */, fsRef, NULL) == 0;
+}
+
+CFURLRef CFURLCreateFromFSRef(CFAllocatorRef allocator, const FSRef *fsRef) {
+    static int (*makePath)(const FSRef *, UInt8 *, UInt32);
+    char path[1024];
+    struct stat st;
+    if (!makePath) makePath = (int (*)(const FSRef *, UInt8 *, UInt32))carbonCore("FSRefMakePath");
+    if (!makePath || !fsRef || makePath(fsRef, (UInt8 *)path, sizeof(path)) != 0) return NULL;
+    int result = lstat(path, &st);
+    return CFURLCreateFromFileSystemRepresentation(allocator, (const UInt8 *)path, strlen(path), result == 0 && (st.st_mode & S_IFMT) == S_IFDIR);
+}
+#else
 Boolean CFURLGetFSRef(CFURLRef url, FSRef *fsRef) {
     char path[1024];
     if (url && CFURLGetFileSystemRepresentation(url, true, (UInt8 *)path, sizeof(path))) return _CFFSRefCreateForPath(path, fsRef, NULL);
@@ -281,6 +307,7 @@ CFURLRef CFURLCreateFromFSRef(CFAllocatorRef allocator, const FSRef *fsRef) {
     int result = stat(path, &st);
     return CFURLCreateFromFileSystemRepresentation(allocator, (const UInt8 *)path, strlen(path), result == 0 && (st.st_mode & S_IFMT) == S_IFDIR);
 }
+#endif
 
 #ifndef CF_APPLE_PATHS	// CFURL.c has it on the Mac paths
 CFURLRef CFURLCreateFilePathURL(CFAllocatorRef allocator, CFURLRef url, CFErrorRef *error) {
