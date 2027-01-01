@@ -872,6 +872,14 @@ static void reefCacheDiscard(NSCache *cache, struct CacheEntry *entry) {
 @end
 
 @implementation __NSCFArray
+
+// An immutable one is no kind of the mutable class (on macOS its class is a subclass of the immutable class only):
+// code keeps what passes this test as its mutable storage (CoreSpotlight's attribute sets).
+- (BOOL)isKindOfClass:(Class)aClass
+{
+    if (!(REEF_INFO(self) & 3) && (aClass == [NSMutableArray class] || aClass == [__NSCFArray class])) return NO;
+    return [super isKindOfClass:aClass];
+}
 - (id)retain
 {
     return (id)reefCall_CFRetain(self);
@@ -1279,6 +1287,14 @@ static void reefCacheDiscard(NSCache *cache, struct CacheEntry *entry) {
 @end
 
 @implementation __NSCFDictionary
+
+// An immutable one is no kind of the mutable class (on macOS its class is a subclass of the immutable class only):
+// code keeps what passes this test as its mutable storage (CoreSpotlight's attribute sets).
+- (BOOL)isKindOfClass:(Class)aClass
+{
+    if ((REEF_INFO(self) & 0x40) && (aClass == [NSMutableDictionary class] || aClass == [__NSCFDictionary class])) return NO;
+    return [super isKindOfClass:aClass];
+}
 - (id)retain
 {
     return (id)reefCall_CFRetain(self);
@@ -1654,6 +1670,14 @@ static void reefCacheDiscard(NSCache *cache, struct CacheEntry *entry) {
 @end
 
 @implementation __NSCFSet
+
+// An immutable one is no kind of the mutable class (on macOS its class is a subclass of the immutable class only):
+// code keeps what passes this test as its mutable storage (CoreSpotlight's attribute sets).
+- (BOOL)isKindOfClass:(Class)aClass
+{
+    if ((REEF_INFO(self) & 0x40) && (aClass == [NSMutableSet class] || aClass == [__NSCFSet class])) return NO;
+    return [super isKindOfClass:aClass];
+}
 - (id)retain
 {
     return (id)reefCall_CFRetain(self);
