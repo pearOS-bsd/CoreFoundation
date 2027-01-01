@@ -16,3 +16,7 @@ Not under `upstream/` and not BSD-2-Clause: `src/` comes from pearOS-bsd/reef-sr
 
 ## src/CFPearEightBitTables.c (2026-12-16)
 Numbers (byte to UTF-16) taken with `tools/gen-eightbit-tables.py` from the Unicode Consortium's published mapping tables: unicode.org/Public/MAPPINGS/VENDORS/APPLE (Mac OS Arabic, Hebrew, Devanagari, Gurmukhi, Gujarati, Thai, Symbol, Dingbats, Croatian, Icelandic, Romanian, Celtic, Gaelic, Farsi, Inuit, Cyrillic with the Ukrainian changes) and unicode.org/Public/MAPPINGS/ISO8859 (8859-11, 14, 16).  Only the code point numbers are kept; the files themselves (with their Apple and Unicode headers) are not in the repository.  Unicode Terms of Use: unicode.org/copyright.html.
+
+## src/CFPearStringsDict.c
+Ours (BSD-2-Clause): `.stringsdict` / `.loctable` entries with plural and device rules.  Behaviour observed on macOS
+26.7.2 (`tests/parity` of Foundation, section `leftovers`).

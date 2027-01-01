@@ -14,4 +14,4 @@ jobs:
       - name: Build CoreFoundation (Mach-O, Linux paths; no Apple SDK)
         run: |
           python3 tools/build.py out | tee build.log
-          grep -q '^compiled: 105 of 105' build.log
+          grep -q '^compiled: 106 of 106' build.log
