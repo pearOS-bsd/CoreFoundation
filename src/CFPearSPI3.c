@@ -108,42 +108,37 @@ EXPORT CFURLRef _CFURLCreateWithRangesAndFlags(CFStringRef string, const CFRange
     return CFURLCreateWithString(NULL, string, base);
 }
 
-// ---------------------------------------------------------------- part of speech
+// ---------------------------------------------------------------- the language tokenizer
 
-// the tokenizer here has no language model: CoreNLP's tokenizer (what Apple's CFStringTokenizer is a wrapper of) is asked about the same
-// token.  The answer is CoreNLP's number for the part of speech, not an object.
-extern CFStringRef __CFPearTokenizerCopyString(CFStringTokenizerRef, CFIndex *, CFOptionFlags *, CFLocaleRef *);
+// The tokenizer here has no language model.  On macOS these calls are one line each: CoreNLP's function of the same name on the
+// NLStringTokenizer that CoreFoundation's object wraps, with the other arguments as they came.  Without CoreNLP they answer 0.
+extern CFTypeRef __CFPearTokenizerLanguage(CFStringTokenizerRef, CFTypeRef (*)(CFAllocatorRef, CFStringRef, CFRange, CFOptionFlags, CFLocaleRef), long (*)(CFTypeRef, CFIndex));
 
-EXPORT long _CFStringTokenizerGetCurrentTokenPartOfSpeech(CFStringTokenizerRef tokenizer) {
-    static void *(*create)(CFAllocatorRef, CFStringRef, CFRange, CFOptionFlags, CFLocaleRef);
-    static long (*goTo)(void *, CFIndex);
-    static long (*speech)(void *);
+static void *naturalLanguage(const char *name) {
+    static void *library;
     static dispatch_once_t once;
-    dispatch_once(&once, ^{
-        void *h = dlopen("/System/Library/PrivateFrameworks/CoreNLP.framework/Versions/A/CoreNLP", RTLD_LAZY);
-        if (!h) return;
-        create = dlsym(h, "NLStringTokenizerCreate");
-        goTo = dlsym(h, "NLStringTokenizerGoToTokenAtIndex");
-        speech = dlsym(h, "_NLStringTokenizerGetCurrentTokenPartOfSpeech");
-    });
-    CFRange token = CFStringTokenizerGetCurrentTokenRange(tokenizer);
-    CFIndex start;
-    CFOptionFlags options;
-    CFLocaleRef locale;
-    if (!create || !goTo || !speech || token.location == kCFNotFound) return 0;
-    CFStringRef string = __CFPearTokenizerCopyString(tokenizer, &start, &options, &locale);
-    if (!string) return 0;
-    void *language = create(NULL, string, CFRangeMake(0, CFStringGetLength(string)), options, locale);
-    long answer = 0;
-    if (language) {
-        goTo(language, token.location - start);
-        answer = speech(language);
-        CFRelease(language);
-    }
-    if (locale) CFRelease(locale);
-    CFRelease(string);
-    return answer;
+    dispatch_once(&once, ^{ library = dlopen("/System/Library/PrivateFrameworks/CoreNLP.framework/Versions/A/CoreNLP", RTLD_LAZY); });
+    return library ? dlsym(library, name) : NULL;
 }
+
+static CFTypeRef languageTokenizer(CFStringTokenizerRef tokenizer) {
+    return __CFPearTokenizerLanguage(tokenizer, naturalLanguage("NLStringTokenizerCreate"), naturalLanguage("NLStringTokenizerGoToTokenAtIndex"));
+}
+
+// eight words after the tokenizer, registers and stack: the longest of these (GetDerivedTokens) has nine arguments
+#define FORWARD(name, call) \
+    EXPORT long name(CFStringTokenizerRef tokenizer, long a, long b, long c, long d, long e, long f_, long g, long h) { \
+        long (*f)(CFTypeRef, long, long, long, long, long, long, long, long) = naturalLanguage(call); \
+        CFTypeRef language = f ? languageTokenizer(tokenizer) : NULL; \
+        return language ? f(language, a, b, c, d, e, f_, g, h) : 0; \
+    }
+FORWARD(_CFStringTokenizerTokenize, "_NLStringTokenizerTokenize")
+FORWARD(_CFStringTokenizerTokenizeCompoundWord, "_NLStringTokenizerTokenizeCompoundWord")
+FORWARD(_CFStringTokenizerTokenizeWithTranscriptions, "_NLStringTokenizerTokenizeWithTranscriptions")
+FORWARD(_CFStringTokenizerCreateNamePartsArrayWithString, "_NLStringTokenizerCreateNamePartsArrayWithString")
+FORWARD(_CFStringTokenizerGetDerivedTokens, "_NLStringTokenizerGetDerivedTokens")
+FORWARD(_CFStringTokenizerCreateCurrentTokenLemma, "_NLStringTokenizerCreateCurrentTokenLemma")
+FORWARD(_CFStringTokenizerGetCurrentTokenPartOfSpeech, "_NLStringTokenizerGetCurrentTokenPartOfSpeech")
 
 // ---------------------------------------------------------------- preferences
 
