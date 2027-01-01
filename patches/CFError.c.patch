@@ -1,6 +1,5 @@
 # Reef's changes to CFError.c of CoreFoundation (swift-corelibs-foundation swift-6.0-RELEASE).
 # The patched file is a derived work: Apache License v2.0 with Runtime Library Exception, see upstream/corefoundation/LICENSE.
-# Written from the published binary. SPDX-License-Identifier: Apache-2.0 WITH Swift-exception
 --- CFError.c
 +++ CFError.c
 @@ -272,11 +272,11 @@
@@ -18,3 +17,34 @@
  	}
  	if (reasonOrDesc) CFRelease(reasonOrDesc);
  	return result;
+@@ -549,6 +549,22 @@
+ #endif
+ 
+ 
++#if TARGET_OS_MAC
++/* pearOS: the Cocoa domain, as Apple's __CFErrorCocoaCallBack: the texts are Foundation's, through the implementation of
++   -[NSError _retainedUserInfoCallBackForKey:] (the answer comes retained) */
++#include <objc/runtime.h>
++static CFTypeRef _CFErrorCocoaCallBack(CFErrorRef err, CFStringRef key) CF_RETURNS_RETAINED {
++    static IMP callback;
++    SEL selector = sel_registerName("_retainedUserInfoCallBackForKey:");
++    if (!callback) {
++        Class error = objc_lookUpClass("NSError");
++        if (error && class_getInstanceMethod(error, selector)) callback = class_getMethodImplementation(error, selector);
++        if (!callback) return NULL;
++    }
++    return ((CFTypeRef (*)(CFErrorRef, SEL, CFStringRef))callback)(err, selector, key);
++}
++#endif
++
+ static const void *blockCopyValueCallBack(CFAllocatorRef allocator, const void *value) {return _Block_copy(value);}
+ static void blockReleaseValueCallBack(CFAllocatorRef allocator, const void *value) {_Block_release(value);}
+ static void __CFErrorSetCallBackForDomainNoLock(CFStringRef domainName, CFErrorUserInfoKeyCallBack callBack);
+@@ -569,6 +585,7 @@
+         __CFErrorSetCallBackForDomainNoLock(kCFErrorDomainPOSIX, _CFErrorPOSIXCallBack);
+ #if TARGET_OS_MAC
+         __CFErrorSetCallBackForDomainNoLock(kCFErrorDomainMach, _CFErrorMachCallBack);
++        __CFErrorSetCallBackForDomainNoLock(kCFErrorDomainCocoa, _CFErrorCocoaCallBack);
+ #endif
+         os_unfair_lock_unlock(&_CFErrorLock);
+     } else {

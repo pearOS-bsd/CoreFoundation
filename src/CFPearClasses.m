@@ -6,10 +6,12 @@
 // NSMachPort ...); without the class the Objective-C runtime stops the process at load ("Superclass of X ... is set to 0xbad4007").
 // Source of the shapes: the Objective-C metadata of Apple's CoreFoundation (names, superclass, instance variables in order, method names).
 // What is here: the classes with that layout, and the methods whose behaviour is certain.  NOT done (an unrecognized selector, never an invented
-// answer): NSBlock performAfterDelay: / debugDescription, NSFileSecurity coding, NSConstantData / NSConstantDate (the compiler's constant objects),
+// answer): NSBlock debugDescription, NSFileSecurity coding, NSConstantData / NSConstantDate (the compiler's constant objects),
 // __NSFastEnumerationEnumerator.  See docs development/COREFOUNDATION.md.
 #import <objc/NSObject.h>
 #include <os/lock.h>
+#include <dispatch/dispatch.h>
+#include <pthread/qos.h>
 #include <stdint.h>
 #include <objc/runtime.h>
 #include "CFBase.h"
@@ -52,6 +54,12 @@ __attribute__((visibility("default"))) @interface NSBlock : NSObject @end
 - (id)copy { return (id)_Block_copy(self); }
 - (id)copyWithZone:(void *)zone { return (id)_Block_copy(self); }
 - (void)invoke { ((void (^)(void))self)(); }
+// Apple's: on a global queue of the caller's quality of service, 2 ns at least (decompiled, macOS 26.7.2)
+- (void)performAfterDelay:(double)seconds {
+    double ns = seconds * 1000.0 * 1000.0 * 1000.0;
+    uint64_t delta = ns > 2 ? (ns < 0x1p63 ? (uint64_t)ns : UINT64_MAX >> 1) : 2;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)delta), dispatch_get_global_queue(qos_class_self(), 0), (void (^)(void))self);
+}
 @end
 
 // The runtime's block classes go under NSBlock, as Apple's ___CFMakeNSBlockClasses does at start (decompiled: class_setSuperclass for

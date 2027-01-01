@@ -29,7 +29,7 @@
      if (NULL != tzenv) {
          CFStringRef name = CFStringCreateWithBytes(kCFAllocatorSystemDefault, (uint8_t *)tzenv, strlen(tzenv), kCFStringEncodingUTF8, false);
          result = CFTimeZoneCreateWithName(kCFAllocatorSystemDefault, name, true);
-@@ -1372,6 +1373,28 @@
+@@ -1372,6 +1373,51 @@
      return result;
  }
  
@@ -55,10 +55,33 @@
 +    return true;
 +}
 +
++// pearOS: macOS takes a zone name only in the spelling of the zone folder ("europe/london", "utc", "Europe//London" and
++// "posixrules" are NULL there), and its file system does not tell upper from lower case
++static Boolean __CFTimeZoneNameIsListed(CFStringRef name) {
++    char text[CFMaxPathSize], folder[CFMaxPathSize];
++    if (!CFStringGetCString(name, text, sizeof text, kCFStringEncodingUTF8) || !strcmp(text, "posixrules")) return false;
++    if (!__tzZoneInfo) __InitTZStrings();
++    if (!CFStringGetCString(__tzZoneInfo, folder, sizeof folder, kCFStringEncodingUTF8)) return true;
++    for (char *part = text, *next; part; part = next) {
++        next = strchr(part, '/');
++        if (next) *next++ = 0;
++        if (!*part || !strcmp(part, ".") || !strcmp(part, "..")) return false;
++        DIR *dir = opendir(folder);
++        if (!dir) return true;	// no zone files here: the lookup below decides
++        struct dirent *entry;
++        while ((entry = readdir(dir)) && strcmp(entry->d_name, part)) {}
++        closedir(dir);
++        if (!entry) return false;
++        strlcat(folder, "/", sizeof folder);
++        strlcat(folder, part, sizeof folder);
++    }
++    return true;
++}
++
  CFTimeZoneRef CFTimeZoneCreateWithName(CFAllocatorRef allocator, CFStringRef name, Boolean tryAbbrev) {
      CFTimeZoneRef result = NULL;
      CFStringRef tzName = NULL;
-@@ -1385,6 +1408,10 @@
+@@ -1385,6 +1431,10 @@
  	// following stuff will fail anyway
  	return NULL;
      }
@@ -69,7 +92,22 @@
      __CFTimeZoneLockGlobal();
      if (NULL != __CFTimeZoneCache && CFDictionaryGetValueIfPresent(__CFTimeZoneCache, name, (const void **)&result)) {
  	__CFTimeZoneUnlockGlobal();
-@@ -1514,6 +1541,13 @@
+@@ -1415,6 +1465,14 @@
+ 	    }
+ 	}
+     }
++#if TARGET_OS_MAC
++    if (!__CFTimeZoneNameIsListed(name)) {
++        CFDictionaryRef known = tryAbbrev ? CFTimeZoneCopyAbbreviationDictionary() : NULL;
++        Boolean abbreviation = known && CFDictionaryContainsKey(known, name);
++        if (known) CFRelease(known);
++        if (!abbreviation) return NULL;
++    }
++#endif
+     CFURLRef baseURL = NULL;
+ 
+ #if TARGET_OS_WIN32
+@@ -1514,6 +1572,13 @@
  CFDataRef CFTimeZoneGetData(CFTimeZoneRef tz) {
      CF_OBJC_FUNCDISPATCHV(CFTimeZoneGetTypeID(), CFDataRef, (NSTimeZone *)tz, data);
      __CFGenericValidateType(tz, CFTimeZoneGetTypeID());
@@ -83,7 +121,7 @@
      return tz->_data;
  }
  
-@@ -1551,9 +1585,10 @@
+@@ -1551,9 +1616,10 @@
      CFStringRef result;
      CFIndex idx;
      __CFGenericValidateType(tz, CFTimeZoneGetTypeID());
@@ -96,7 +134,7 @@
      if (ucal == NULL) {
        return NULL;
      }
-@@ -1562,10 +1597,11 @@
+@@ -1562,10 +1628,11 @@
      UCalendarDisplayNameType nameType = ucal_inDaylightTime(ucal, &status) ? UCAL_SHORT_DST : UCAL_SHORT_STANDARD;
      UChar buffer[64];
      int32_t length;
