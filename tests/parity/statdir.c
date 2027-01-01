@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: BSD-2-Clause
 // Statistical writing directions of attributed strings: strings of left-to-right and right-to-left words in every order.
 #include <CoreFoundation/CoreFoundation.h>
+#include <dlfcn.h>
 #include <stdio.h>
 #include <string.h>
 
-extern bool CFAttributedStringGetStatisticalWritingDirections(CFAttributedStringRef, CFRange, int8_t, uint8_t *, uint8_t *);
+// new in macOS 26: looked up at run time, so the program links on older systems
+static bool (*statistical)(CFAttributedStringRef, CFRange, int8_t, uint8_t *, uint8_t *);
 
 static void run(const char *label, const UniChar *text, CFIndex length) {
     CFStringRef s = CFStringCreateWithCharacters(NULL, text, length);
@@ -12,7 +14,7 @@ static void run(const char *label, const UniChar *text, CFIndex length) {
     uint8_t levels[256], resolved[256];
     memset(levels, 9, sizeof levels);
     memset(resolved, 9, sizeof resolved);
-    Boolean odd = CFAttributedStringGetStatisticalWritingDirections(a, CFRangeMake(0, length), -1, levels, resolved);
+    Boolean odd = statistical(a, CFRangeMake(0, length), -1, levels, resolved);
     printf("%s: %d levels ", label, odd);
     for (CFIndex i = 0; i < length; i++) printf("%d", levels[i]);
     printf(" base ");
@@ -56,6 +58,11 @@ static void spec(const char *s) {
 }
 
 int main(void) {
+    statistical = dlsym(RTLD_DEFAULT, "CFAttributedStringGetStatisticalWritingDirections");
+    if (!statistical) {
+        printf("not in this macOS\n");
+        return 0;
+    }
     // every pair of counts of words up to six, the left-to-right ones first and the right-to-left ones first
     for (int l = 0; l <= 6; l++)
         for (int r = 0; r <= 6; r++) {
