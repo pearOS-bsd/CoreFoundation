@@ -5,6 +5,10 @@
 #include "CFInternal.h"
 #include "CFLocale.h"
 extern void objc_msgSend(void);    // declared here: the Linux build has no objc/message.h
+extern SEL sel_registerName(const char *name);
+extern Class object_getClass(id object);
+extern Class objc_getClass(const char *name);
+extern BOOL class_respondsToSelector(Class type, SEL selector);
 #include <objc/runtime.h>
 #include <stdarg.h>
 #include <string.h>
