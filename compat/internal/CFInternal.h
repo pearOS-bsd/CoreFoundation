@@ -27,9 +27,12 @@ CF_PRIVATE void __CFPearSetSingleObjectClass(CFTypeRef cf, int array);
 CF_PRIVATE CFTypeRef __CFPearEmptyArray(void);
 CF_PRIVATE CFTypeRef __CFPearEmptyDictionary(void);
 CF_PRIVATE CFTypeRef __CFPearTaggedDate(CFAbsoluteTime at);
+CF_PRIVATE void __CFPearSetDateClass(CFTypeRef cf);
+extern __attribute__((visibility("hidden"))) uintptr_t __CFPearDateClass;   // __NSDate: a date that is an object
 CF_PRIVATE Boolean __CFPearUsesDefaultAllocator(CFAllocatorRef allocator);
 CF_PRIVATE void __CFPearSetConcreteClass(CFTypeRef cf, int array, Boolean mutable);
 CF_INLINE int __CFPearIsConcreteClass(CFTypeID typeID, uintptr_t isa) {
+    if (typeID == _kCFRuntimeIDCFDate) return isa == __CFPearDateClass;
     if (typeID != _kCFRuntimeIDCFDictionary && typeID != _kCFRuntimeIDCFArray) return 0;
     int array = typeID == _kCFRuntimeIDCFArray;
     return isa == __CFPearConcreteClass[array][0] || isa == __CFPearConcreteClass[array][1] || isa == __CFPearConcreteClass[array][2];

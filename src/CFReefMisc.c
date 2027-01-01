@@ -170,6 +170,7 @@ CF_PRIVATE void __CFBridgeInitialize(void) {
                                                {"__NSArrayI", "__NSArrayM", "__NSSingleObjectArrayI"}};
     for (int a = 0; a < 2; a++)
         for (int m = 0; m < 3; m++) __CFPearConcreteClass[a][m] = (uintptr_t)objc_getClass(concrete[a][m]);
+    __CFPearDateClass = (uintptr_t)objc_getClass("__NSDate");
     // kCFNull is a static object of the class NSNull (of Foundation: when it is not loaded the object has none, and CoreFoundation alone works with that)
     extern const CFNullRef kCFNull;
     *(uintptr_t *)kCFNull = (uintptr_t)objc_getClass("NSNull");

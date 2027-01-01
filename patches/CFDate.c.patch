@@ -19,3 +19,11 @@
      CFDateRef memory; 
      uint32_t size;
      size = sizeof(struct __CFDate) - sizeof(CFRuntimeBase);
+@@ -192,6 +195,7 @@
+         return NULL;
+     }
+     ((struct __CFDate *)memory)->_time = at;
++    __CFPearSetDateClass(memory);   // pearOS: __NSDate, as on macOS
+     return memory;
+ }
+ 

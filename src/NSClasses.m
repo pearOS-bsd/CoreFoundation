@@ -2192,6 +2192,12 @@ __asm__(".section __DATA,__const\n"
 
 @end
 
+// A date that does not fit in a tagged pointer has this class on macOS.
+@interface __NSDate : __NSCFDate
+@end
+@implementation __NSDate
+@end
+
 @interface NSURL : NSObject {
     // Apple's instance variables, whose offset symbols Foundation binds (8, 16, 24, 32 in its CoreFoundation).  A CFURL of this library has
     // its own layout and does not use them; they are there for Foundation's code on its own NSURL subclasses.
