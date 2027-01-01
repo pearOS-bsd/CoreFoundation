@@ -229,3 +229,23 @@ __attribute__((visibility("hidden"))) CFStringRef __CFPearTokenizerCopyString(CF
     }
     return CFStringCreateWithCharacters(NULL, (const UniChar *)t->_buffer, t->_rangeLength);
 }
+
+// pearOS: the private calls below are CoreNLP's work on macOS; the names here are the ones Apple's libraries import.
+// Apple's CoreFoundation answers NULL when CoreNLP is not available.
+CFArrayRef _CFStringTokenizerCopyPossibleStringLanguages(CFStringTokenizerRef tokenizer) {
+    return NULL;
+}
+
+void _CFStringTokenizerSetLocale(CFStringTokenizerRef tokenizer, CFLocaleRef locale) {
+    struct __CFStringTokenizer *t = (struct __CFStringTokenizer *)tokenizer;
+    if (!t) return;
+    t->_locale[0] = 0;
+    CFStringRef identifier = locale ? CFLocaleGetIdentifier(locale) : NULL;
+    if (identifier) CFStringGetCString(identifier, t->_locale, sizeof(t->_locale), kCFStringEncodingUTF8);
+    if (!t->_buffer) return;
+    CFStringRef string = CFStringCreateWithCharacters(NULL, (const UniChar *)t->_buffer, t->_rangeLength);
+    CFIndex location = t->_rangeLocation;
+    CFStringTokenizerSetString(tokenizer, string, CFRangeMake(0, CFStringGetLength(string)));
+    t->_rangeLocation = location;
+    CFRelease(string);
+}

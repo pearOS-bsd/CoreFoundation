@@ -154,3 +154,9 @@ CFIndex CFStringGetHyphenationLocationBeforeIndex(CFStringRef string, CFIndex lo
     if (character) *character = '-';
     return result;
 }
+
+// pearOS: every hyphenation place of a word, which UIFoundation asks for.  Apple answers -1 when the locale has no hyphenation, which is every
+// locale on pearOS (Apple's tries are not read); with a dictionary the places are not filled in, and the answer is none.
+CFIndex _CFHyphenationGetAllPossibleHyphenationLocations(CFStringRef string, CFIndex location, CFRange limitRange, CFOptionFlags options, CFLocaleRef locale) {
+    return CFStringIsHyphenationAvailableForLocale(locale) ? 0 : kCFNotFound;
+}

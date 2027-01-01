@@ -201,3 +201,24 @@ EXPORT Boolean CFAttributedStringGetStatisticalWritingDirections(CFAttributedStr
     if (resolved) memset(resolved, 0, range.length);	// output only here; the other call reads resolved[0] as the default
     return CFAttributedStringGetBidiLevelsAndResolvedDirections(string, range, -1, levels, resolved);
 }
+
+// The older call that takes character classes (kCFUniCharBiDiProperty...) instead of text, which UIFoundation imports: each class is given to ICU as
+// one character of that class.  Segment separators and white space count as neutrals here (no line reset), as in Apple's code.
+EXPORT void CFUniCharApplyUnicodeBidiAlgorithm(uint8_t baseLevel, uint8_t *classes, uint8_t *levels, CFIndex length) {
+    static const UChar sample[19] = {'!', 'a', 0x5d0, 0x661, '1', 0x627, 0x300, ',', '+', '#', 0x200b, '!', '!', 0x2029, 0x202e, 0x202b, 0x202d, 0x202a, 0x202c};
+    if (length <= 0) return;
+    UBiDi *bidi = ubidi_open();
+    UChar *text = malloc(length * sizeof *text);
+    for (CFIndex i = 0; i < length; i++) text[i] = classes[i] < 19 ? sample[classes[i]] : '!';
+    for (CFIndex from = 0, i = 0; i < length; ) {
+        if (classes[i++] == 13 || i == length) {
+            UErrorCode error = U_ZERO_ERROR;
+            ubidi_setPara(bidi, text + from, (int32_t)(i - from), baseLevel & 1, NULL, &error);
+            const UBiDiLevel *found = U_SUCCESS(error) ? ubidi_getLevels(bidi, &error) : NULL;
+            if (found && U_SUCCESS(error)) memcpy(levels + from, found, i - from);
+            from = i;
+        }
+    }
+    free(text);
+    ubidi_close(bidi);
+}
