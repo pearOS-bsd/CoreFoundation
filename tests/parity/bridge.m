@@ -71,5 +71,9 @@ int main(void) {
     CFTypeRef p = _CFRuntimeCreateInstance(NULL, b, 8, NULL);
     printf("future: %s, visible: %d\n", class_getName(object_getClass((id)p)), objc_lookUpClass("PearLater") != Nil);
     printf("same type: %d\n", CFGetTypeID(p) == b);
+    // the class of a date, whatever it is, makes dates (Foundation's methods go through it)
+    CFDateRef date = CFDateCreate(NULL, 1000);
+    CFDateRef made = (CFDateRef)[[object_getClass((id)date) alloc] initWithTimeIntervalSinceReferenceDate:4725];
+    printf("date of a date's class: %.1f\n", CFDateGetAbsoluteTime(made));
     return 0;
 }

@@ -129,7 +129,9 @@ __attribute__((constructor)) static void __CFPearRegisterTaggedNumbers(void) {
 // ((payload << 4) | 0xd) ^ objc_debug_taggedpointer_obfuscator.  The payload is the sign (bit 59), the exponent minus 0x3ef as a
 // 7 bit signed number (bits 52-58) and the 52 bits of the fraction; 0 is +0.0 and all ones is -0.0 (which reads back as
 // -0x1.fffffffffffffp-17, as on macOS).  From CFDateCreate and decodeTaggedTimeInterval of macOS 26.7.2.
+struct _NSZone;
 @interface NSDate : NSObject
++ (id)allocWithZone:(struct _NSZone *)zone;
 @end
 @interface __NSTaggedDate : NSDate
 @end
@@ -173,6 +175,8 @@ CF_PRIVATE CFTypeRef __CFPearTaggedDate(CFAbsoluteTime at) {
 }
 
 @implementation __NSTaggedDate
+// [[date class] dateWith...] and alloc on it make an ordinary date, as on macOS: a tagged pointer has no storage to initialize
++ (id)allocWithZone:(struct _NSZone *)zone { return [NSDate allocWithZone:zone]; }
 - (double)timeIntervalSinceReferenceDate { return decodeTime((uint64_t)((uintptr_t)self ^ objc_debug_taggedpointer_obfuscator) >> 4); }
 - (id)retain { return self; }
 - (oneway void)release {}
