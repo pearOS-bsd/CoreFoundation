@@ -125,6 +125,13 @@ CF_PRIVATE void __reefRaiseIndex(id object, SEL selector, unsigned long index, u
     __builtin_trap();
 }
 
+CF_PRIVATE uintptr_t __CFPearConcreteClass[2][2];
+
+CF_PRIVATE void __CFPearSetConcreteClass(CFTypeRef cf, int array, Boolean mutable) {
+    uintptr_t isa = __CFPearConcreteClass[array][mutable ? 1 : 0];
+    if (isa) *(uintptr_t *)cf = isa;	// before __CFBridgeInitialize the object keeps the class of its type
+}
+
 // The forward handler of the runtime (NSInvocation based forwarding of unknown messages) is installed here once its entries are written.
 static void __CFForwardingInitialize(void) {
     objc_setForwardHandler((void *)reefForwardingEntry, (void *)reefForwardingEntryStret);
@@ -144,6 +151,9 @@ CF_PRIVATE void __CFBridgeInitialize(void) {
     const void *type = objc_getClass("__NSCFType");
     for (CFTypeID idx = 0; idx < 1024; idx++) _CFRuntimeBridgeTypeToClass(idx, type);
     for (CFIndex idx = 0; idx < sizeof(classes) / sizeof(classes[0]); idx++) _CFRuntimeBridgeTypeToClass(classes[idx].typeID, objc_getClass(classes[idx].className));
+    static const char *const concrete[2][2] = {{"__NSDictionaryI", "__NSDictionaryM"}, {"__NSArrayI", "__NSArrayM"}};
+    for (int a = 0; a < 2; a++)
+        for (int m = 0; m < 2; m++) __CFPearConcreteClass[a][m] = (uintptr_t)objc_getClass(concrete[a][m]);
     // kCFNull is a static object of the class NSNull (of Foundation: when it is not loaded the object has none, and CoreFoundation alone works with that)
     extern const CFNullRef kCFNull;
     *(uintptr_t *)kCFNull = (uintptr_t)objc_getClass("NSNull");

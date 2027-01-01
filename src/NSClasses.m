@@ -1791,6 +1791,24 @@ static void reefCacheDiscard(NSCache *cache, struct CacheEntry *entry) {
 
 @end
 
+// The classes macOS gives to dictionaries and arrays of CF objects; the behaviour is the one of the classes of the types.
+@interface __NSDictionaryI : __NSCFDictionary
+@end
+@implementation __NSDictionaryI
+@end
+@interface __NSDictionaryM : __NSCFDictionary
+@end
+@implementation __NSDictionaryM
+@end
+@interface __NSArrayI : __NSCFArray
+@end
+@implementation __NSArrayI
+@end
+@interface __NSArrayM : __NSCFArray
+@end
+@implementation __NSArrayM
+@end
+
 // The empty array and dictionary singletons: two objects of one word (the isa, the classes below) and the exported pointers to them.
 extern struct { Class isa; } __NSArray0__struct __asm__("___NSArray0__struct");
 __asm__(".section __DATA,__const\n"

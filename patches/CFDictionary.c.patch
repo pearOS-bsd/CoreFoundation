@@ -1,0 +1,64 @@
+--- CFDictionary.c
++++ CFDictionary.c
+@@ -61,6 +61,16 @@
+     __CFBasicHashDeallocate((CFBasicHashRef)cf);
+ }
+ 
++// pearOS: a dictionary that retains CF keys and values is a __NSDictionaryI or __NSDictionaryM on macOS (ImageIO looks at the class name)
++static void __CFDictionarySetType(CFBasicHashRef ht, Boolean mutable) {
++    _CFRuntimeSetInstanceTypeIDAndIsa(ht, _kCFRuntimeIDCFDictionary);
++    CFDictionaryKeyCallBacks k = __CFDictionaryGetKeyCallbacks((CFSetRef)ht);
++    CFDictionaryValueCallBacks v = __CFDictionaryGetValueCallbacks((CFSetRef)ht);
++    if (k.equal == kCFTypeDictionaryKeyCallBacks.equal && k.release == kCFTypeDictionaryKeyCallBacks.release &&
++        v.retain == kCFTypeDictionaryValueCallBacks.retain && v.release == kCFTypeDictionaryValueCallBacks.release)
++        __CFPearSetConcreteClass((CFTypeRef)ht, 0, mutable);
++}
++
+ const CFRuntimeClass __CFDictionaryClass = {
+     _kCFRuntimeScannedObject,
+     "CFDictionary",
+@@ -121,7 +131,7 @@
+     }
+     CFBasicHashUnsuppressRC(ht);
+     CFBasicHashMakeImmutable(ht);
+-    _CFRuntimeSetInstanceTypeIDAndIsa(ht, typeID);
++    __CFDictionarySetType(ht, false);
+     if (__CFOASafe) __CFSetLastAllocationEventName(ht, "CFDictionary (immutable)");
+     return (CFDictionaryRef)ht;
+ }
+@@ -136,7 +146,7 @@
+         CFBasicHashAddValue(ht, (uintptr_t)klist[idx], (uintptr_t)vlist[idx]);
+     }
+     CFBasicHashMakeImmutable(ht);
+-    _CFRuntimeSetInstanceTypeIDAndIsa(ht, typeID);
++    __CFDictionarySetType(ht, false);
+     if (__CFOASafe) __CFSetLastAllocationEventName(ht, "CFDictionary (immutable)");
+     return (CFDictionaryRef)ht;
+ }
+@@ -150,7 +160,7 @@
+         if (capacity > 1000) capacity = 1000;
+         CFBasicHashSetCapacity(ht, capacity);
+     }
+-    _CFRuntimeSetInstanceTypeIDAndIsa(ht, typeID);
++    __CFDictionarySetType(ht, true);
+     if (__CFOASafe) __CFSetLastAllocationEventName(ht, "CFDictionary (mutable)");
+     return (CFMutableDictionaryRef)ht;
+ }
+@@ -171,7 +181,7 @@
+     }
+     if (ht && markImmutable) {
+         CFBasicHashMakeImmutable(ht);
+-        _CFRuntimeSetInstanceTypeIDAndIsa(ht, typeID);
++        __CFDictionarySetType(ht, false);
+         if (__CFOASafe) __CFSetLastAllocationEventName(ht, "CFDictionary (immutable)");
+         return (CFDictionaryRef)ht;
+     }
+@@ -205,7 +215,7 @@
+         ht = CFBasicHashCreateCopy(allocator, (CFBasicHashRef)other);
+     }
+     if (!ht) return NULL;
+-    _CFRuntimeSetInstanceTypeIDAndIsa(ht, typeID);
++    __CFDictionarySetType(ht, true);
+     if (__CFOASafe) __CFSetLastAllocationEventName(ht, "CFDictionary (mutable)");
+     return (CFMutableDictionaryRef)ht;
+ }

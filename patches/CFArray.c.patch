@@ -1,6 +1,24 @@
 --- CFArray.c
 +++ CFArray.c
-@@ -508,6 +508,7 @@
+@@ -339,6 +339,9 @@
+ 	FAULT_CALLBACK((void **)&(cb->copyDescription));
+ 	FAULT_CALLBACK((void **)&(cb->equal));
+     }
++    // pearOS: an array of CF objects is a __NSArrayI or __NSArrayM, as on macOS
++    if (__kCFArrayHasCFTypeCallBacks == __CFBitfieldGetValue(flags, 3, 2))
++        __CFPearSetConcreteClass(memory, 1, __kCFArrayDeque == __CFBitfieldGetValue(flags, 1, 0));
+     return (CFArrayRef)memory;
+ }
+ 
+@@ -356,6 +359,7 @@
+     __CFRuntimeSetValue(memory, 6, 0, flags);
+     __CFArraySetCount(memory, numValues);
+     memmove(__CFArrayGetBucketsPtr(memory), values, sizeof(void *) * numValues);
++    __CFPearSetConcreteClass(memory, 1, false);
+     if (__CFOASafe) __CFSetLastAllocationEventName(memory, "CFArray (immutable)");
+     return (CFArrayRef)memory;
+ }
+@@ -508,6 +512,7 @@
  
  const void *CFArrayGetValueAtIndex(CFArrayRef array, CFIndex idx) {
      CF_SWIFT_FUNCDISPATCHV(CFArrayGetTypeID(), const void *, (CFSwiftRef)array, NSArray.objectAtIndex, idx);
