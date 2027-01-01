@@ -96,6 +96,42 @@ static CFIndex convert(Convert call, void *info, const uint8_t *in, unsigned lon
     return status != 0 && status != kTECUsedFallbacksStatus ? kInvalidInput : kSuccess;
 }
 
+// The encodings for which CoreFoundation of macOS has tables of its own (CFStringEncodingConverterFindBootstrap).  Their lossy
+// conversion is CF's: no transliteration, one loss byte for each UniChar the encoding lacks (a surrogate pair gets two).
+static Boolean hasOwnTables(uint32_t e) {
+    return (e >= 1 && e <= 7) || e == 0x19 || e == 0x1d || e == 0x23 || e == 0x98 || (e >= 0x200 && e <= 0x20f) || (e >= 0x400 && e <= 0x422) ||
+           (e >= 0x500 && e <= 0x508) || e == 0x820 || e == 0x840 || e == 0x920 || e == 0x930 || e == 0x940 || (e >= 0xa01 && e <= 0xa05) ||
+           (e >= 0xbf0 && e <= 0xbf4);
+}
+
+static CFIndex lossyToBytes(void *info, uint32_t control, uint8_t lossByte, const UniChar *characters, unsigned long numChars, unsigned long capacity,
+                            uint8_t *bytes, unsigned long *usedChars, unsigned long *usedBytes) {
+    unsigned long done = 0, written = 0;
+    CFIndex result = kSuccess;
+    while (done < numChars) {
+        if (capacity && written >= capacity) {
+            result = kInsufficientBuffer;
+            break;
+        }
+        unsigned long consumed = 0, produced = 0;
+        CFIndex r = convert(tec.fromUnicode, info, (const uint8_t *)(characters + done), (numChars - done) * 2, control,
+                            capacity ? capacity - written : 0, capacity ? bytes + written : NULL, &consumed, &produced);
+        done += consumed / 2;
+        written += produced;
+        if (r == kSuccess) break;
+        if (r == kInsufficientBuffer || (capacity && written >= capacity)) {
+            result = kInsufficientBuffer;
+            break;
+        }
+        if (capacity) bytes[written] = lossByte;
+        written++;
+        done++;
+    }
+    *usedChars = done;
+    *usedBytes = written;
+    return result;
+}
+
 CF_PRIVATE CFIndex __CFPearTECToBytes(uint32_t encoding, uint32_t flags, const UniChar *characters, CFIndex numChars, CFIndex *usedCharLen,
                                       uint8_t *bytes, CFIndex maxByteLen, CFIndex *usedByteLen) {
     if (!load()) return kUnavailable;
@@ -103,9 +139,15 @@ CF_PRIVATE CFIndex __CFPearTECToBytes(uint32_t encoding, uint32_t flags, const U
     void *info;
     if (tec.createFromUnicode(&mapping, &info) != 0) return kUnavailable;
     uint32_t control = (((flags & 1) | ((flags >> 1) & 0x200)) + (flags & 6) * 2) + 0x20;
-    unsigned long consumed = 0, produced = 0;
-    CFIndex result = convert(tec.fromUnicode, info, (const uint8_t *)characters, (unsigned long)numChars * 2, control,
-                             maxByteLen > 0 ? (unsigned long)maxByteLen : 0, bytes, &consumed, &produced);
+    unsigned long consumed = 0, produced = 0, capacity = maxByteLen > 0 ? (unsigned long)maxByteLen : 0;
+    CFIndex result;
+    if (flags >> 24 && hasOwnTables(encoding)) {
+        unsigned long chars = 0;
+        result = lossyToBytes(info, control & ~1u, (uint8_t)(flags >> 24), characters, (unsigned long)numChars, capacity, bytes, &chars, &produced);
+        consumed = chars * 2;
+    } else {
+        result = convert(tec.fromUnicode, info, (const uint8_t *)characters, (unsigned long)numChars * 2, control, capacity, bytes, &consumed, &produced);
+    }
     tec.disposeFromUnicode(&info);
     if (usedCharLen) *usedCharLen = (CFIndex)(consumed / 2);
     if (usedByteLen) *usedByteLen = (CFIndex)produced;
