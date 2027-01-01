@@ -46,5 +46,10 @@ int main(void)
 	out("destroy", "%d error %d", ok, (int)err);
 	struct stat st;
 	out("gone", "%d", stat(p, &st) != 0);
+	/* the strings of the resource type and protection constants */
+	outo("type.regular", kCFURLFileResourceTypeRegular);
+	outo("type.directory", kCFURLFileResourceTypeDirectory);
+	outo("type.link", kCFURLFileResourceTypeSymbolicLink);
+	outo("type.unknown", kCFURLFileResourceTypeUnknown);
 	return 0;
 }
