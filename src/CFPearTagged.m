@@ -143,8 +143,6 @@ CF_PRIVATE void __CFPearSetDateClass(CFTypeRef cf) {
 }
 
 // +[NSDate distantPast] and distantFuture are two constant objects on macOS, which CFDateCreate answers for their times.
-@interface NSConstantDate : NSDate
-@end
 static struct { Class isa; double time; } distantPast = {0, -63114076800.0}, distantFuture = {0, 63113904000.0};
 
 static double decodeTime(uint64_t v) {
@@ -184,16 +182,6 @@ CF_PRIVATE CFTypeRef __CFPearTaggedDate(CFAbsoluteTime at) {
 - (BOOL)retainWeakReference { return 1; }
 - (BOOL)_tryRetain { return 1; }
 - (BOOL)_isDeallocating { return 0; }
-- (id)copyWithZone:(void *)zone { return self; }
-- (Class)classForCoder { return objc_getClass("NSDate"); }
-@end
-
-@implementation NSConstantDate
-- (double)timeIntervalSinceReferenceDate { return ((double *)(void *)self)[1]; }
-- (id)retain { return self; }
-- (oneway void)release {}
-- (id)autorelease { return self; }
-- (unsigned long)retainCount { return ULONG_MAX; }
 - (id)copyWithZone:(void *)zone { return self; }
 - (Class)classForCoder { return objc_getClass("NSDate"); }
 @end
