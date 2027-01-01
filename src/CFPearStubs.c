@@ -20,3 +20,15 @@ void __CFPearStubHit(const char *name) {
     line[n++] = '\n';
     (void)!write(2, line, n);
 }
+
+#include <stdint.h>
+
+// Variables of CoreFoundation of macOS 26.7.2 that hold no CFString.  The two sandbox extension classes of cfprefsd are C strings; the
+// others are state that starts as zero (the sizes are Apple's), here for the programs that bind them.
+__attribute__((visibility("default"))) const char *kCFPreferencesSandboxExtensionRead = "com.apple.cfprefsd.read";
+__attribute__((visibility("default"))) const char *kCFPreferencesSandboxExtensionWrite = "com.apple.cfprefsd.read-write";
+__attribute__((visibility("default"))) uint64_t pear_prefs_testing_flags[2] __asm__("__CFPrefsTestingFlags");
+__attribute__((visibility("default"))) const void *pear_prefs_testing_cloud_url __asm__("__CFPrefsTestingCloudConfigurationOverrideURL");
+__attribute__((visibility("default"))) uint64_t pear_pasteboard_setup_lock __asm__("___CFPasteboardSetupLock");
+__attribute__((visibility("default"))) uint64_t pear_pbspsrl[2] __asm__("___CFPBSPSRL");
+__attribute__((visibility("default"))) uint64_t pear_notification_empty_handler[2] __asm__("_kCFXNotificationEmptyHandler");

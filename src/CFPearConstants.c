@@ -2,7 +2,6 @@
 // The string constants that Apple's CoreFoundation exports and the 6.0 base lacks: interface facts (name and value), read from the
 // CoreFoundation of macOS 26 by tools/gen-constants.py.
 #include <CoreFoundation/CoreFoundation.h>
-#include <stdint.h>
 #define EXPORT __attribute__((visibility("default")))
 
 EXPORT const CFStringRef pear_const_0 __asm__("_NSCalendarDayChangedNotification") = (CFStringRef)__builtin___CFStringMakeConstantString("NSCalendarDayChangedNotification");
@@ -330,13 +329,3 @@ __attribute__((constructor(200))) static void makeDistantDates(void) {
     _NSDateDistantPast = CFDateCreate(kCFAllocatorSystemDefault, -63114076800.0);
     _NSDateDistantFuture = CFDateCreate(kCFAllocatorSystemDefault, 63113904000.0);
 }
-
-// Variables of CoreFoundation of macOS 26.7.2 that hold no CFString.  The two sandbox extension classes of cfprefsd are C strings; the
-// others are state that starts as zero (the sizes are Apple's), here for the programs that bind them.
-EXPORT const char *kCFPreferencesSandboxExtensionRead = "com.apple.cfprefsd.read";
-EXPORT const char *kCFPreferencesSandboxExtensionWrite = "com.apple.cfprefsd.read-write";
-EXPORT uint64_t pear_prefs_testing_flags[2] __asm__("__CFPrefsTestingFlags");
-EXPORT const void *pear_prefs_testing_cloud_url __asm__("__CFPrefsTestingCloudConfigurationOverrideURL");
-EXPORT uint64_t pear_pasteboard_setup_lock __asm__("___CFPasteboardSetupLock");
-EXPORT uint64_t pear_pbspsrl[2] __asm__("___CFPBSPSRL");
-EXPORT uint64_t pear_notification_empty_handler[2] __asm__("_kCFXNotificationEmptyHandler");
