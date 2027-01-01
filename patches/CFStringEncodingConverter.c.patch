@@ -13,7 +13,7 @@
  #include "CFStringEncodingConverterExt.h"
  #include "CFStringEncodingConverterPriv.h"
  #include <stdlib.h>
-+static inline Boolean __CFPearLossyPairAtOnce(CFStringEncoding encoding) { switch (encoding) { case kCFStringEncodingMacArabic: case kCFStringEncodingMacHebrew: case kCFStringEncodingMacDevanagari: case kCFStringEncodingMacGurmukhi: case kCFStringEncodingMacGujarati: case kCFStringEncodingMacCeltic: case kCFStringEncodingMacGaelic: case kCFStringEncodingMacFarsi: return true; default: return false; } }
++static inline Boolean __CFPearLossyPairAtOnce(CFStringEncoding encoding) { switch (encoding) { case kCFStringEncodingMacArabic: case kCFStringEncodingMacHebrew: case kCFStringEncodingMacDevanagari: case kCFStringEncodingMacGurmukhi: case kCFStringEncodingMacGujarati: case kCFStringEncodingMacCeltic: case kCFStringEncodingMacGaelic: case kCFStringEncodingMacFarsi: case 0x0EC: case 0x210: return true; default: return false; } }
  
  #if __has_include(<os/lock.h>)
  #include <os/lock.h>

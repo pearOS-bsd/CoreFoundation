@@ -3,17 +3,23 @@
 # The patched file is a derived work: Apache License v2.0 with Runtime Library Exception.
 --- CFICUConverters.c
 +++ CFICUConverters.c
-@@ -71,6 +71,9 @@
+@@ -71,6 +71,15 @@
  
      if (__CFStringEncodingGetCanonicalName(encoding, buffer, STACK_BUFFER_SIZE)) result = ucnv_getAlias(buffer, 0, &errorCode);
  
 +    // CF's names of Shift JIS, Big 5, GBK, EUC-JP ... are not always the ones this ICU lists: src/CFPearEncodings.c knows the ICU names
++    // a code page alias can name a converter that is not there (windows-51932, EUC-JP)
++    if (NULL != result) {
++        UErrorCode openError = U_ZERO_ERROR;
++        UConverter *probe = ucnv_open(result, &openError);
++        if (probe) ucnv_close(probe); else result = NULL;
++    }
 +    if (NULL == result) { extern CF_PRIVATE const char *__CFPearICUNameFallback(CFStringEncoding encoding); result = __CFPearICUNameFallback(encoding); }
 +
      return result;
  #undef STACK_BUFFER_SIZE
  }
-@@ -269,7 +272,19 @@
+@@ -269,7 +278,19 @@
              const uint8_t *nonBase;
              UTF32Char character;
  
@@ -34,7 +40,7 @@
                  // Since the output buffer is filled, we can assume no invalid chars (including stray surrogates)
                  do {
                      sourceLimit = (source - 1);
-@@ -292,8 +304,12 @@
+@@ -292,8 +310,12 @@
                      ucnv_resetFromUnicode(converter);
  
                      ucnv_fromUnicode(converter, &destination, destinationLimit, (const UChar **)&source, (const UChar *)sourceLimit, NULL, flush, &errorCode);

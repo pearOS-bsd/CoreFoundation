@@ -72,7 +72,7 @@ static Boolean __CFPearICUCanWrite(UConverter *c, UniChar u) {
     return U_SUCCESS(ec);
 }
 
-CF_PRIVATE CFIndex __CFPearICUToBytes(CFStringEncoding encoding, const char *icuName, uint32_t flags, const UniChar *characters, CFIndex numChars, CFIndex *usedCharLen, uint8_t *bytes, CFIndex maxByteLen, CFIndex *usedByteLen) {
+static CFIndex __CFPearICUToBytesWithShifts(CFStringEncoding encoding, const char *icuName, uint32_t flags, const UniChar *characters, CFIndex numChars, CFIndex *usedCharLen, uint8_t *bytes, CFIndex maxByteLen, CFIndex *usedByteLen) {
     Boolean lossy = (0 != (flags & kCFStringEncodingAllowLossyConversion)) || (0 != CFStringEncodingMaskToLossyByte(flags));
     if (lossy && (encoding & 0xFFF) != 0x100) {
         CFIndex idx;
@@ -112,6 +112,23 @@ CF_PRIVATE CFIndex __CFPearICUToBytes(CFStringEncoding encoding, const char *icu
         }
     }
     return __CFStringEncodingICUToBytes(icuName, flags, characters, numChars, usedCharLen, bytes, maxByteLen, usedByteLen);
+}
+
+// ICU starts every text of the stateful ISO 2022-KR and HZ converters with a designation (ESC $ ) C; "~}"); macOS writes none.
+CF_PRIVATE CFIndex __CFPearICUToBytes(CFStringEncoding encoding, const char *icuName, uint32_t flags, const UniChar *characters, CFIndex numChars, CFIndex *usedCharLen, uint8_t *bytes, CFIndex maxByteLen, CFIndex *usedByteLen) {
+    const char *prefix = 0x840 == (encoding & 0xFFF) ? "\x1b$)C" : 0xA05 == (encoding & 0xFFF) ? "~}" : NULL;
+    if (!prefix) return __CFPearICUToBytesWithShifts(encoding, icuName, flags, characters, numChars, usedCharLen, bytes, maxByteLen, usedByteLen);
+    CFIndex skip = (CFIndex)strlen(prefix), length = 0;
+    uint8_t *all = (bytes && maxByteLen) ? (uint8_t *)CFAllocatorAllocate(kCFAllocatorSystemDefault, maxByteLen + skip, 0) : NULL;
+    CFIndex result = __CFPearICUToBytesWithShifts(encoding, icuName, flags, characters, numChars, usedCharLen, all, all ? maxByteLen + skip : 0, &length);
+    Boolean drop = length >= skip && (!all || 0 == memcmp(all, prefix, skip));
+    if (drop) length -= skip;
+    if (all) {
+        memcpy(bytes, all + (drop ? skip : 0), length < maxByteLen ? length : maxByteLen);
+        CFAllocatorDeallocate(kCFAllocatorSystemDefault, all);
+    }
+    if (usedByteLen) *usedByteLen = length;
+    return result;
 }
 
 // 8-bit encodings that are served from tables (src/CFPearEightBitTables.c, made by tools/gen-eightbit-tables.py) instead of ICU: neither a Mac's ICU nor ours opens them.
