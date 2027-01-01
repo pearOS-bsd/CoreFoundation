@@ -73,7 +73,7 @@ int main(void) {
     printf("same type: %d\n", CFGetTypeID(p) == b);
     // the class of a date, whatever it is, makes dates (Foundation's methods go through it)
     CFDateRef date = CFDateCreate(NULL, 1000);
-    CFDateRef made = (CFDateRef)[[object_getClass((id)date) alloc] initWithTimeIntervalSinceReferenceDate:4725];
+    CFDateRef made = (CFDateRef)[[object_getClass((id)date) alloc] initWithTimeIntervalSinceReferenceDate:4725.0];
     printf("date of a date's class: %.1f\n", CFDateGetAbsoluteTime(made));
     return 0;
 }
