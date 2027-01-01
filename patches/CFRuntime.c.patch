@@ -138,15 +138,25 @@
      __CFInfoType info = atomic_load(&(((CFRuntimeBase *)cf)->_cfinfoa));
      if (info & RC_CUSTOM_RC_BIT) { // custom ref counting for object
          CFTypeID typeID = __CFTypeIDFromInfo(info);
-@@ -975,6 +997,7 @@
+@@ -972,11 +994,17 @@
+ }
+ 
+ 
++// pearOS: macOS describes these as objects (CFPearDescriptions.m); NULL for every other
++extern CFStringRef __CFPearCopyObjectDescription(CFTypeRef cf, CFDictionaryRef options);
++
  // definition: produces a normally non-NULL debugging description of the object
  CFStringRef CFCopyDescription(CFTypeRef cf) {
      if (NULL == cf) return NULL;
 +    if (CFTYPE_IS_OBJC(cf)) return (CFStringRef)[[(id)cf description] copy];
      // CFTYPE_OBJC_FUNCDISPATCH0(CFStringRef, cf, _copyDescription);  // XXX returns 0 refcounted item under GC
      __CFGenericAssertIsCF(cf);
++    CFStringRef asObject = __CFPearCopyObjectDescription(cf, NULL);
++    if (asObject) return asObject;
      if (NULL != __CFRuntimeClassTable[__CFGenericTypeID_inline(cf)]->copyDebugDesc) {
-@@ -987,6 +1010,10 @@
+ 	CFStringRef result = __CFRuntimeClassTable[__CFGenericTypeID_inline(cf)]->copyDebugDesc(cf);
+ 	if (NULL != result) return result;
+@@ -987,7 +1015,13 @@
  // Definition: if type produces a formatting description, return that string, otherwise NULL
  CF_PRIVATE CFStringRef __CFCopyFormattingDescription(CFTypeRef cf, CFDictionaryRef formatOptions) {
      if (NULL == cf) return NULL;
@@ -155,9 +165,12 @@
 +        return (CFStringRef)[text copy];
 +    }
      __CFGenericAssertIsCF(cf);
++    CFStringRef asObject = __CFPearCopyObjectDescription(cf, formatOptions);
++    if (asObject) return asObject;
      if (NULL != __CFRuntimeClassTable[__CFGenericTypeID_inline(cf)]->copyFormattingDesc) {
  	return __CFRuntimeClassTable[__CFGenericTypeID_inline(cf)]->copyFormattingDesc(cf, formatOptions);
-@@ -998,6 +1025,7 @@
+     }
+@@ -998,6 +1032,7 @@
  
  CFAllocatorRef CFGetAllocator(CFTypeRef cf) {
      if (NULL == cf) return kCFAllocatorSystemDefault;
@@ -165,7 +178,7 @@
      if (_kCFRuntimeIDCFAllocator == __CFGenericTypeID_inline(cf)) {
  	return __CFAllocatorGetAllocator(cf);
      }
-@@ -1156,7 +1184,10 @@
+@@ -1156,7 +1191,10 @@
  
  
  
@@ -177,7 +190,7 @@
  static void __CFInitialize(void) __attribute__ ((constructor));
  #endif
  #if TARGET_OS_WIN32
-@@ -1165,19 +1196,14 @@
+@@ -1165,19 +1203,14 @@
  
  CF_PRIVATE os_unfair_recursive_lock CFPlugInGlobalDataLock;
  
@@ -200,7 +213,7 @@
  
      // This is a no-op on Darwin, but is needed on Linux and Windows.
      _CFPerformDynamicInitOfOSRecursiveLock(&CFPlugInGlobalDataLock);
-@@ -1524,6 +1550,10 @@
+@@ -1524,6 +1557,10 @@
  extern void swift_release(void *);
  #endif
  
@@ -211,7 +224,7 @@
  static void _CFRelease(CFTypeRef CF_RELEASES_ARGUMENT cf) {
  #if DEPLOYMENT_RUNTIME_SWIFT
      // We always call through to swift_release, since all CFTypeRefs are at least _NSCFType objects
-@@ -1691,6 +1721,16 @@
+@@ -1691,6 +1728,16 @@
  	// do not use CFGetRetainCount() because cf has been freed if it was an allocator
  	__CFRecordAllocationEvent(__kCFReleaseEvent, (void *)cf, 0, 0, NULL);
      }

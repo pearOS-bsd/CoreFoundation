@@ -95,3 +95,15 @@ id __CFPearListDescription(id collection, id locale, unsigned long level, CFStri
     return AUTO(out);
 }
 @end
+
+// On macOS the arrays and dictionaries of CF objects and the dates are objects to CoreFoundation too: CFCopyDescription and %@ answer
+// their -description.  Here they are CF objects under those class names, so CFRuntime.c asks this first; NULL: describe as CF.
+extern __attribute__((visibility("hidden"))) uintptr_t __CFPearConcreteClass[2][2];
+__attribute__((visibility("hidden"))) CFStringRef __CFPearCopyObjectDescription(CFTypeRef cf, CFDictionaryRef options) {
+    CFTypeID type = CFGetTypeID(cf);
+    uintptr_t isa = *(const uintptr_t *)cf;
+    if (type != CFDateGetTypeID() && isa != __CFPearConcreteClass[0][0] && isa != __CFPearConcreteClass[0][1] && isa != __CFPearConcreteClass[1][0] && isa != __CFPearConcreteClass[1][1]) return NULL;
+    id o = (id)cf;
+    id s = options && [o respondsToSelector:@selector(descriptionWithLocale:)] ? [o descriptionWithLocale:(id)options] : [o description];
+    return (CFStringRef)[s copy];
+}
