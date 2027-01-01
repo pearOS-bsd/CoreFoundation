@@ -61,7 +61,9 @@ jobs:
         run: |
           mkdir -p fw/CoreFoundation.framework/Versions/A
           cp built/CoreFoundation fw/CoreFoundation.framework/Versions/A/
+          cp -R resources fw/CoreFoundation.framework/Versions/A/Resources
           ln -s A fw/CoreFoundation.framework/Versions/Current
+          ln -s Versions/Current/Resources fw/CoreFoundation.framework/Resources
           ln -s Versions/Current/CoreFoundation fw/CoreFoundation.framework/CoreFoundation
           codesign -f -s - fw/CoreFoundation.framework/Versions/A/CoreFoundation
           sh tests/parity/run.sh run bin ours "$PWD/fw"

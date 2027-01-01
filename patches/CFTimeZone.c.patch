@@ -81,7 +81,7 @@
  CFTimeZoneRef CFTimeZoneCreateWithName(CFAllocatorRef allocator, CFStringRef name, Boolean tryAbbrev) {
      CFTimeZoneRef result = NULL;
      CFStringRef tzName = NULL;
-@@ -1385,6 +1431,10 @@
+@@ -1385,6 +1431,17 @@
  	// following stuff will fail anyway
  	return NULL;
      }
@@ -89,10 +89,17 @@
 +    if (CFEqual(CFSTR("UTC"), name)) name = CFSTR("GMT");
 +    CFTimeInterval named;
 +    if (__CFTimeZoneParseOffsetName(name, &named)) return CFTimeZoneCreateWithTimeIntervalFromGMT(allocator, named);
++    // pearOS: with abbreviations the abbreviation comes first on macOS, also when a zone of that very name ("EST") was made before
++    if (tryAbbrev) {
++        CFDictionaryRef abbrevs = CFTimeZoneCopyAbbreviationDictionary();
++        CFStringRef mapped = abbrevs ? CFDictionaryGetValue(abbrevs, name) : NULL;
++        if (mapped && !CFEqual(mapped, name)) name = (CFStringRef)CFAutorelease(CFRetain(mapped));
++        if (abbrevs) CFRelease(abbrevs);
++    }
      __CFTimeZoneLockGlobal();
      if (NULL != __CFTimeZoneCache && CFDictionaryGetValueIfPresent(__CFTimeZoneCache, name, (const void **)&result)) {
  	__CFTimeZoneUnlockGlobal();
-@@ -1415,6 +1465,14 @@
+@@ -1415,6 +1472,14 @@
  	    }
  	}
      }
@@ -107,7 +114,7 @@
      CFURLRef baseURL = NULL;
  
  #if TARGET_OS_WIN32
-@@ -1514,6 +1572,13 @@
+@@ -1514,6 +1579,13 @@
  CFDataRef CFTimeZoneGetData(CFTimeZoneRef tz) {
      CF_OBJC_FUNCDISPATCHV(CFTimeZoneGetTypeID(), CFDataRef, (NSTimeZone *)tz, data);
      __CFGenericValidateType(tz, CFTimeZoneGetTypeID());
@@ -121,7 +128,7 @@
      return tz->_data;
  }
  
-@@ -1551,9 +1616,10 @@
+@@ -1551,9 +1623,10 @@
      CFStringRef result;
      CFIndex idx;
      __CFGenericValidateType(tz, CFTimeZoneGetTypeID());
@@ -134,7 +141,7 @@
      if (ucal == NULL) {
        return NULL;
      }
-@@ -1562,10 +1628,11 @@
+@@ -1562,10 +1635,11 @@
      UCalendarDisplayNameType nameType = ucal_inDaylightTime(ucal, &status) ? UCAL_SHORT_DST : UCAL_SHORT_STANDARD;
      UChar buffer[64];
      int32_t length;
