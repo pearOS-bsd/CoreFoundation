@@ -281,7 +281,7 @@ Boolean CFURLGetFSRef(CFURLRef url, FSRef *fsRef) {
     char path[1024];
     if (!make) make = (int (*)(const UInt8 *, UInt32, FSRef *, Boolean *))carbonCore("FSPathMakeRefWithOptions");
     if (!make || !url || !CFURLGetFileSystemRepresentation(url, true, (UInt8 *)path, sizeof(path))) return false;
-    return make((const UInt8 *)path, 1 /* do not follow a link at the end */, fsRef, NULL) == 0;
+    return make((const UInt8 *)path, 0 /* a link at the end is followed, as measured with /tmp */, fsRef, NULL) == 0;
 }
 
 CFURLRef CFURLCreateFromFSRef(CFAllocatorRef allocator, const FSRef *fsRef) {
