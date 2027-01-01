@@ -169,6 +169,9 @@ static id *copies(id *list, unsigned long n, BOOL flag) {
     for (unsigned long i = 0; i < n; i++) NIL_CHECK(objects[i], "-[NSArray initWithObjects:count:]");
     if (EXACT(NSArray)) REPLACE(newArray(objects, n));
     if (EXACT(NSMutableArray)) REPLACE(newMutableArray(objects, n));
+    // a subclass of the mutable class starts with initWithCapacity: and is filled through its primitives, as on macOS
+    if ([self isKindOfClass:[NSMutableArray class]] && (self = [(NSMutableArray *)self initWithCapacity:n]))
+        for (unsigned long i = 0; i < n; i++) [(NSMutableArray *)self insertObject:objects[i] atIndex:i];
     return self;
 }
 - (id)initWithObject:(id)o { return [self initWithObjects:&o count:1]; }
@@ -653,6 +656,9 @@ static id *copies(id *list, unsigned long n, BOOL flag) {
 - (id)initWithObjects:(const id *)objects count:(unsigned long)n {
     if (EXACT(NSSet)) REPLACE(newSet(objects, n, 0));
     if (EXACT(NSMutableSet)) REPLACE(newSet(objects, n, 1));
+    // a subclass of the mutable class starts with initWithCapacity: and is filled through its primitives, as on macOS
+    if ([self isKindOfClass:[NSMutableSet class]] && (self = [(NSMutableSet *)self initWithCapacity:n]))
+        for (unsigned long i = 0; i < n; i++) [(NSMutableSet *)self addObject:objects[i]];
     return self;
 }
 - (id)initWithObject:(id)o { return [self initWithObjects:&o count:1]; }
@@ -858,6 +864,9 @@ static id *copies(id *list, unsigned long n, BOOL flag) {
 - (id)initWithObjects:(const id *)values forKeys:(const id *)keys count:(unsigned long)n {
     if (EXACT(NSDictionary)) REPLACE(newDictionary(values, keys, n, 0));
     if (EXACT(NSMutableDictionary)) REPLACE(newDictionary(values, keys, n, 1));
+    // a subclass of the mutable class starts with initWithCapacity: and is filled through its primitives, as on macOS
+    if ([self isKindOfClass:[NSMutableDictionary class]] && (self = [(NSMutableDictionary *)self initWithCapacity:n]))
+        for (unsigned long i = 0; i < n; i++) [(NSMutableDictionary *)self setObject:values[i] forKey:keys[i]];
     return self;
 }
 - (id)initWithObject:(id)o forKey:(id)k { return [self initWithObjects:&o forKeys:&k count:1]; }

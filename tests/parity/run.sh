@@ -13,7 +13,7 @@ build)
 		[ -f "$H/$t.c" ] || continue
 		cc -arch x86_64 -mmacosx-version-min=12.0 -w -fblocks -o "$2/$t" "$H/$t.c" -framework CoreFoundation -licucore -lobjc || exit 1
 	done
-	for t in urlres classes spi9 spi10 bridge; do
+	for t in urlres classes spi9 spi10 spi13 bridge; do
 		cc -arch x86_64 -mmacosx-version-min=12.0 -w -fblocks -fno-objc-arc -o "$2/$t" "$H/$t.m" -framework Foundation -framework CoreFoundation -lobjc || exit 1
 	done
 	cc -arch x86_64 -mmacosx-version-min=12.0 -w -dynamiclib -fno-omit-frame-pointer -o "$2/crash.dylib" "$H/crash.c" || exit 1 ;;
