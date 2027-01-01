@@ -42,7 +42,7 @@
 +        static const struct { const char *text; const CFStringRef *constant; } rom[] = {
 +            {"NSCocoaErrorDomain", &kCFErrorDomainCocoa}, {"NSPOSIXErrorDomain", &kCFErrorDomainPOSIX},
 +            {"NSOSStatusErrorDomain", &kCFErrorDomainOSStatus}, {"NSMachErrorDomain", &kCFErrorDomainMach}};
-+        CFIndex n = numBytes - (hasNullByte ? 1 : 0);
++        CFIndex n = numBytes;
 +        for (size_t i = 0; i < sizeof rom / sizeof rom[0]; i++)
 +            if (n == (CFIndex)strlen(rom[i].text) && memcmp(bytes, rom[i].text, n) == 0) return (CFStringRef)CFRetain(*rom[i].constant);
 +        if (n == 16 && memcmp(bytes, "NSURLErrorDomain", 16) == 0) return CFSTR("NSURLErrorDomain");
