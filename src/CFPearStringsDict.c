@@ -36,7 +36,7 @@ CF_PRIVATE CFTypeRef __CFPearCopyLocalizedEntry(CFTypeRef entry) {
 }
 
 // one conversion of a format: where it is, which argument it takes, and its variable if it is %#@variable@
-struct spec { CFIndex start, end, argument; Boolean isDouble; CFStringRef variable; };
+struct spec { CFIndex start, end, argument; Boolean isDouble, positional; CFStringRef variable; };
 
 static Boolean nextSpec(CFStringRef format, CFIndex *at, CFIndex *automatic, CFDictionaryRef config, struct spec *spec) {
     CFIndex length = CFStringGetLength(format), i = *at;
@@ -64,6 +64,7 @@ static Boolean nextSpec(CFStringRef format, CFIndex *at, CFIndex *automatic, CFD
             spec->isDouble = strchr("aAeEfFgG", c) != NULL;
         }
         spec->end = k + 1;
+        spec->positional = position != 0;
         spec->argument = position ? position - 1 : (*automatic)++;
         *at = spec->end;
         return true;
@@ -74,6 +75,24 @@ static Boolean nextSpec(CFStringRef format, CFIndex *at, CFIndex *automatic, CFD
 }
 
 #define MAXIMUM_ARGUMENTS 32
+
+// Gives every conversion without a position one: `argument`, or the next one in order when it is negative.  A variant
+// may then leave its number out without moving the later arguments.
+static CFStringRef copyPositional(CFStringRef text, CFIndex argument, CFDictionaryRef config) {
+    CFMutableStringRef result = CFStringCreateMutableCopy(NULL, 0, text);
+    CFIndex at = 0, automatic = 0, shift = 0;
+    struct spec spec;
+    while (nextSpec(text, &at, &automatic, config, &spec)) {
+        if (!spec.positional) {
+            CFStringRef position = CFStringCreateWithFormat(NULL, NULL, CFSTR("%ld$"), (long)(argument < 0 ? spec.argument : argument) + 1);
+            CFStringInsert(result, spec.start + 1 + shift, position);
+            shift += CFStringGetLength(position);
+            CFRelease(position);
+        }
+        if (spec.variable) CFRelease(spec.variable);
+    }
+    return result;
+}
 
 // The format with every variable replaced; NULL when the string has no entry.  The arguments are only read.
 CF_PRIVATE CFStringRef __CFPearCopyVariantFormat(CFStringRef string, CFDictionaryRef locale, va_list arguments) {
@@ -109,7 +128,9 @@ CF_PRIVATE CFStringRef __CFPearCopyVariantFormat(CFStringRef string, CFDictionar
         CFRelease(current);
     }
 
-    CFMutableStringRef result = CFStringCreateMutableCopy(NULL, 0, string);
+    CFStringRef numbered = copyPositional(string, -1, config);
+    CFMutableStringRef result = CFStringCreateMutableCopy(NULL, 0, numbered);
+    CFRelease(numbered);
     for (int depth = 0; depth < 8; depth++) {    // a variant may hold variables again
         Boolean replaced = false;
         CFStringRef round = CFStringCreateCopy(NULL, result);
@@ -141,14 +162,30 @@ CF_PRIVATE CFStringRef __CFPearCopyVariantFormat(CFStringRef string, CFDictionar
                 }
                 if (!variant) variant = CFDictionaryGetValue(rule, CFSTR("other"));
             }
-            CFStringRef text = variant ? variant : CFSTR("");
+            CFStringRef text = copyPositional(variant ? variant : CFSTR(""), spec.argument, config);
             CFStringReplace(result, CFRangeMake(spec.start + shift, spec.end - spec.start), text);
             shift += CFStringGetLength(text) - (spec.end - spec.start);
+            CFRelease(text);
             CFRelease(spec.variable);
             replaced = true;
         }
         CFRelease(round);
         if (!replaced) break;
+    }
+
+    // an argument no variant names is still there to be skipped: %n takes one and writes nothing
+    Boolean named[MAXIMUM_ARGUMENTS] = {false};
+    at = 0;
+    automatic = 0;
+    while (nextSpec(result, &at, &automatic, config, &spec)) {
+        if (spec.argument >= 0 && spec.argument < MAXIMUM_ARGUMENTS) named[spec.argument] = true;
+        if (spec.variable) CFRelease(spec.variable);
+    }
+    for (CFIndex i = count - 1; i >= 0; i--) {
+        if (named[i] || isDouble[i]) continue;
+        CFStringRef skip = CFStringCreateWithFormat(NULL, NULL, CFSTR("%%%ld$n"), (long)i + 1);
+        CFStringInsert(result, 0, skip);
+        CFRelease(skip);
     }
     return result;
 }
