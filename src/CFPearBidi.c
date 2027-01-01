@@ -192,3 +192,12 @@ EXPORT Boolean CFAttributedStringGetStatisticalWritingDirections(CFAttributedStr
 EXPORT Boolean CFAttributedStringGetBidiLevels(CFAttributedStringRef string, CFRange range, int8_t direction, uint8_t *levels) {
     return CFAttributedStringGetBidiLevelsAndResolvedDirections(string, range, direction, levels, NULL);
 }
+
+// The levels with the paragraph directions found from the text (the macOS 26 call; base direction -1).  Measured on 26.7.2: the directions are
+// those of the natural (first strong) rule, paragraph by paragraph (tests/parity/statdir.c).
+EXPORT Boolean CFAttributedStringGetStatisticalWritingDirections(CFAttributedStringRef string, CFRange range, int8_t direction, uint8_t *levels, uint8_t *resolved) {
+    if (direction != -1) return CFAttributedStringGetBidiLevelsAndResolvedDirections(string, range, direction, levels, resolved);
+    if (!string || !levels || !range.length) return false;
+    if (resolved) memset(resolved, 0, range.length);	// output only here; the other call reads resolved[0] as the default
+    return CFAttributedStringGetBidiLevelsAndResolvedDirections(string, range, -1, levels, resolved);
+}
