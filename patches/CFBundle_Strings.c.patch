@@ -1,9 +1,11 @@
 --- CFBundle_Strings.c
 +++ CFBundle_Strings.c
-@@ -31,6 +31,36 @@
+@@ -31,6 +31,38 @@
  }
  
  
++CF_PRIVATE CFTypeRef __CFPearCopyLocalizedEntry(CFTypeRef entry);
++
 +CF_PRIVATE CFDictionaryRef __CFPearCopyLoctable(CFBundleRef bundle, CFStringRef tableName, CFStringRef localizationName, CFURLRef *outURL) {
 +    CFURLRef url = CFBundleCopyResourceURL(bundle, tableName, CFSTR("loctable"), NULL);
 +    if (!url) return NULL;
@@ -37,7 +39,7 @@
  /* outActualTableFile is the URL to a localization table file we're getting strings from. It may be set to NULL on return to mean that we have pulled this from the cache of the preferred language, which is fine since we want this URL to determine which localization was picked. */
  static CFStringRef _copyStringFromTable(CFBundleRef bundle, CFStringRef tableName, CFStringRef key, CFStringRef localizationName, Boolean preventMarkdownParsing, CFURLRef *outActualLocalizationFile) {
      // Check the cache first. If it's not there, populate the cache and check again.
-@@ -142,6 +172,9 @@
+@@ -142,6 +174,9 @@
      if (stringsTableURL) CFRelease(stringsTableURL);
      if (stringsDictTableURL) CFRelease(stringsDictTableURL);
      
@@ -47,6 +49,19 @@
      // Last resort: create an empty table
      if (!stringsTable) {
          os_log_debug(_CFBundleLocalizedStringLogger(), "Hit last resort and creating empty strings table");
+@@ -162,10 +197,8 @@
+     }
+     
+     // Finally, fetch the result from the table
+-    CFStringRef result = CFDictionaryGetValue(stringsTable, key);
+-    if (result) {
+-        CFRetain(result);
+-    }
++    // pearOS: an entry of a .stringsdict is a dictionary (src/CFPearStringsDict.c)
++    CFStringRef result = (CFStringRef)__CFPearCopyLocalizedEntry(CFDictionaryGetValue(stringsTable, key));
+     __CFUnlock(&bundle->_lock);
+ 
+     CFRelease(stringsTable);
 @@ -220,3 +253,28 @@
  CF_EXPORT CFStringRef CFBundleCopyLocalizedStringForLocalization(CFBundleRef bundle, CFStringRef key, CFStringRef value, CFStringRef tableName, CFStringRef localizationName) {
      return _CFBundleCopyLocalizedStringForLocalizationTableURLAndMarkdownOption(bundle, key, value, tableName, localizationName, false, NULL);
