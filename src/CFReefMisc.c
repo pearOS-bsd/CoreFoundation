@@ -125,7 +125,7 @@ CF_PRIVATE void __reefRaiseIndex(id object, SEL selector, unsigned long index, u
     __builtin_trap();
 }
 
-CF_PRIVATE uintptr_t __CFPearConcreteClass[2][2];
+__attribute__((visibility("hidden"))) uintptr_t __CFPearConcreteClass[2][2];
 
 CF_PRIVATE void __CFPearSetConcreteClass(CFTypeRef cf, int array, Boolean mutable) {
     uintptr_t isa = __CFPearConcreteClass[array][mutable ? 1 : 0];
