@@ -1,9 +1,11 @@
 --- CFString.c
 +++ CFString.c
-@@ -60,6 +60,10 @@
+@@ -60,6 +60,12 @@
  
  #define USE_STRING_ROM 0
  
++extern const CFStringRef kCFErrorDomainPOSIX, kCFErrorDomainOSStatus, kCFErrorDomainMach, kCFErrorDomainCocoa;
++
 +extern CFStringRef _CFStringCreateTaggedPointerString(const uint8_t *bytes, CFIndex numBytes);	// src/CFPearTaggedString.m
 +
 +CFStringRef __CFPearNativeString(CFStringRef str);	// below, for foreign strings
@@ -11,7 +13,7 @@
  
  #ifndef INSTRUMENT_SHARED_STRINGS
  #define INSTRUMENT_SHARED_STRINGS 0
-@@ -476,6 +480,8 @@
+@@ -476,6 +482,8 @@
  /* ??? Is returning length when no other answer is available the right thing?
     !!! All of the (length > (LONG_MAX / N)) type checks are to avoid wrap-around and eventual malloc overflow in the client
  */
@@ -20,7 +22,7 @@
  CFIndex CFStringGetMaximumSizeForEncoding(CFIndex length, CFStringEncoding encoding) {
      if (encoding == kCFStringEncodingUTF8) {
              return (length > (LONG_MAX / 3)) ? kCFNotFound : (length * 3);
-@@ -499,7 +505,7 @@
+@@ -499,7 +507,7 @@
              return length / sizeof(uint8_t);
  
          default:
@@ -29,10 +31,23 @@
      }
  }
  
-@@ -1331,6 +1337,27 @@
+@@ -1331,6 +1339,40 @@
  
      // At this point, contentsDeallocator is either same as alloc, or kCFAllocatorNull, or something else, but not NULL
  
++    // pearOS: on macOS a string that is in CoreFoundation's string ROM comes back as that constant, whoever makes it,
++    // so code may release it more often than it was retained and stay alive (the bookmark code of CoreServices does
++    // with the domain of the agent's error).  Only the error domains are kept here.
++    if (!possiblyExternalFormat && !noCopy && !hasLengthByte && (encoding == kCFStringEncodingASCII || encoding == kCFStringEncodingUTF8 || encoding == kCFStringEncodingMacRoman)) {
++        static const struct { const char *text; const CFStringRef *constant; } rom[] = {
++            {"NSCocoaErrorDomain", &kCFErrorDomainCocoa}, {"NSPOSIXErrorDomain", &kCFErrorDomainPOSIX},
++            {"NSOSStatusErrorDomain", &kCFErrorDomainOSStatus}, {"NSMachErrorDomain", &kCFErrorDomainMach}};
++        CFIndex n = numBytes;
++        for (size_t i = 0; i < sizeof rom / sizeof rom[0]; i++)
++            if (n == (CFIndex)strlen(rom[i].text) && memcmp(bytes, rom[i].text, n) == 0) return (CFStringRef)CFRetain(*rom[i].constant);
++        if (n == 16 && memcmp(bytes, "NSURLErrorDomain", 16) == 0) return CFSTR("NSURLErrorDomain");
++    }
++
 +    // pearOS: a short ASCII string of the system allocator is a tagged pointer (src/CFPearTaggedString.m)
 +    if (!possiblyExternalFormat && numBytes > 0 && _CFAllocatorIsSystemDefault(alloc)) {
 +        uint8_t ascii[12];
@@ -57,7 +72,7 @@
      vBuf.shouldFreeChars = false;	// We use this to remember to free the buffer possibly allocated by decode
  
      // Record whether we're starting out with an ASCII-superset string, because we need to know this later for the string ROM; this may get changed later if we successfully convert down from Unicode.  We only record this once because __CFCanUseEightBitCFStringForBytes() can be expensive.
-@@ -1725,6 +1752,12 @@
+@@ -1725,6 +1767,12 @@
      CF_SWIFT_FUNCDISPATCHV(_kCFRuntimeIDCFString, CFStringRef, (CFSwiftRef)str, NSString._createSubstringWithRange, range);
  //      CF_OBJC_FUNCDISPATCHV(_kCFRuntimeIDCFString, CFStringRef , (NSString *)str, _createSubstringWithRange:NSMakeRange(range.location, range.length));
  
@@ -70,7 +85,7 @@
      __CFAssertIsString(str);
      __CFAssertRangeIsInStringBounds(str, range.location, range.length);
  
-@@ -1794,6 +1827,8 @@
+@@ -1794,6 +1842,8 @@
  CFStringRef CFStringCreateCopy(CFAllocatorRef alloc, CFStringRef str) {
      CF_SWIFT_FUNCDISPATCHV(_kCFRuntimeIDCFString, CFStringRef, (CFSwiftRef)str, NSString.copy);
  //  CF_OBJC_FUNCDISPATCHV(_kCFRuntimeIDCFString, CFStringRef, (NSString *)str, copy);
@@ -79,7 +94,7 @@
  
      return _CFNonObjCStringCreateCopy(alloc, str);
  }
-@@ -1996,6 +2031,15 @@
+@@ -1996,6 +2046,15 @@
  CF_INLINE void __CFStringReplace(CFMutableStringRef str, CFRange range, CFStringRef replacement) {
      CFStringRef copy = NULL;
      if (replacement == str) copy = replacement = (CFStringRef)CFStringCreateCopy(kCFAllocatorSystemDefault, replacement);   // Very special and hopefully rare case
@@ -95,7 +110,7 @@
      CFIndex replacementLength = CFStringGetLength(replacement);
  
      __CFStringChangeSize(str, range, replacementLength, (replacementLength > 0) && CFStrIsUnicode(replacement));
-@@ -2181,6 +2225,12 @@
+@@ -2181,6 +2240,12 @@
          return __CFSwiftBridge.NSString.__getBytes(str, encoding, range, buffer, maxBufLen, usedBufLen);
      }
  #endif
@@ -108,7 +123,7 @@
      __CFAssertIsNotNegative(maxBufLen);
      
      {
-@@ -2304,6 +2354,18 @@
+@@ -2304,6 +2369,18 @@
      return true;
  }
                                     
@@ -127,7 +142,7 @@
  Boolean CFStringGetCString(CFStringRef str, char *buffer, CFIndex bufferSize, CFStringEncoding encoding) {
      const uint8_t *contents;
      CFIndex len;
-@@ -2311,7 +2373,12 @@
+@@ -2311,7 +2388,12 @@
      __CFAssertIsNotNegative(bufferSize);
      if (bufferSize < 1) return false;
      CF_SWIFT_FUNCDISPATCHV(_kCFRuntimeIDCFString, Boolean, (CFSwiftRef)str, NSString._getCString, buffer, bufferSize - 1, encoding);
@@ -141,7 +156,7 @@
  
      __CFAssertIsString(str);
  
-@@ -7935,3 +8002,54 @@
+@@ -7935,3 +8017,54 @@
  #undef HANGUL_VCOUNT
  #undef HANGUL_TCOUNT
  #undef HANGUL_NCOUNT

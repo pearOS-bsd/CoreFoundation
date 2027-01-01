@@ -147,6 +147,10 @@ int main(int argc, char **argv) {
         CFStringRef a = CFBundleCopyLocalizedString(bundle, CFSTR("key"), CFSTR("none"), CFSTR("Words"));
         CFStringRef b = CFBundleCopyLocalizedString(bundle, CFSTR("absent"), CFSTR("none"), CFSTR("Words"));
         printf("loctable: %s, %s\n", [(NSString *)a UTF8String], [(NSString *)b UTF8String]);
+        // InfoPlist.loctable localizes the Info.plist (the document type names of TextEdit)
+        [@{ @"en" : @{ @"TypeKey" : @"Rich Text" } } writeToFile:[resources stringByAppendingPathComponent:@"InfoPlist.loctable"] atomically:NO];
+        CFBundleRef second = CFBundleCreate(NULL, (CFURLRef)[NSURL fileURLWithPath:[dir stringByAppendingPathComponent:@""]]);
+        printf("InfoPlist.loctable: %s\n", [[(id)CFBundleGetValueForInfoDictionaryKey(second, CFSTR("TypeKey")) description] UTF8String]);
         [[NSFileManager defaultManager] removeItemAtPath:dir error:NULL];
         // the block that NSXPCConnection makes for a reply: the caller owns it, one release frees it
         void *(*forward)(const char *, void (^)(NSInvocation *)) = dlsym(RTLD_DEFAULT, "__NSMakeSpecialForwardingCaptureBlock");

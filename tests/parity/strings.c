@@ -75,5 +75,16 @@ int main(void)
 	CFAttributedStringReplaceString(as, CFRangeMake(0, 0), S("attributed"));
 	CFAttributedStringSetAttribute(as, CFRangeMake(0, 4), S("bold"), kCFBooleanTrue);
 	outo("attributed", as);
+	// error domains come back as constants, which any number of releases leaves alive
+	const char *domains[] = { "NSCocoaErrorDomain", "NSPOSIXErrorDomain", "NSOSStatusErrorDomain", "NSMachErrorDomain", "NSURLErrorDomain" };
+	for (int i = 0; i < 5; i++) {
+		volatile char buf[32];
+		strcpy((char *)buf, domains[i]);
+		CFStringRef one = CFStringCreateWithCString(NULL, (char *)buf, kCFStringEncodingUTF8);
+		CFStringRef two = CFStringCreateWithBytes(NULL, (UInt8 *)buf, strlen(domains[i]), kCFStringEncodingASCII, false);
+		out("domain.constant", "%s %d %d", domains[i], one == two, CFGetRetainCount(one) > 1000);
+		CFRelease(one); CFRelease(one); CFRelease(two);
+		out("domain.alive", "%s", cs(one));
+	}
 	return 0;
 }
