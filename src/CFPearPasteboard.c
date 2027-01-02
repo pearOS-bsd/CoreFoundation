@@ -1104,8 +1104,17 @@ static void replace(CFDataRef *slot, CFDataRef value) {
     *slot = value;
     UNLOCK();
 }
-EXPORT int32_t CFPasteboardSetPasteVerificationToken(CFPasteboardRef pb, CFDataRef token) { replace(&pb->token, token); return 0; }
-EXPORT int32_t CFPasteboardSetTelemetry(CFPasteboardRef pb, CFDataRef telemetry) { replace(&pb->telemetry, telemetry); return 0; }
+// These four take NULL (what CFPasteboardCreate answers without a server) on macOS 26.7.2: -1, no crash.  The other calls crash there too.
+EXPORT int32_t CFPasteboardSetPasteVerificationToken(CFPasteboardRef pb, CFDataRef token) {
+    if (!pb) return -1;
+    replace(&pb->token, token);
+    return 0;
+}
+EXPORT int32_t CFPasteboardSetTelemetry(CFPasteboardRef pb, CFDataRef telemetry) {
+    if (!pb) return -1;
+    replace(&pb->telemetry, telemetry);
+    return 0;
+}
 EXPORT CFDataRef pearLastToken(CFPasteboardRef pb) __asm__("__CFPasteboardGetLastPasteVerificationToken");
 EXPORT CFDataRef pearLastToken(CFPasteboardRef pb) { return pb->token; }
 EXPORT CFDataRef pearLastTelemetry(CFPasteboardRef pb) __asm__("__CFPasteboardGetLastPasteTelemetry");
@@ -1113,7 +1122,7 @@ EXPORT CFDataRef pearLastTelemetry(CFPasteboardRef pb) { return pb->telemetry; }
 EXPORT void CFPasteboardAddUserPasteAuthToken(CFPasteboardRef pb, void *unused, CFDataRef token) { (void)unused; CFPasteboardSetTelemetry(pb, token); }
 EXPORT Boolean CFPasteboardIsPrivacyDeveloperPreviewEnabled(void) { return false; }
 // no approval dialogs: the daemon never asks, so the callbacks are never needed
-EXPORT int32_t CFPasteboardSetPasteboardValidationCallbacks(CFPasteboardRef pb, void *a, void *b, void *c, void *d) { (void)pb, (void)a, (void)b, (void)c, (void)d; return 0; }
+EXPORT int32_t CFPasteboardSetPasteboardValidationCallbacks(CFPasteboardRef pb, void *a, void *b, void *c, void *d) { (void)a, (void)b, (void)c, (void)d; return pb ? 0 : -1; }
 
 // ---------------------------------------------------------------- strings
 

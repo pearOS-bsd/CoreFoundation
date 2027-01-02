@@ -47,6 +47,10 @@ extern int CFPasteboardPromiseDataUsingBlock(CFPasteboardRef, long gen, long ite
 extern int CFPasteboardPromiseDataUsingAsyncBlock(CFPasteboardRef, long gen, long item, CFStringRef flavor,
 		void (^)(CFPasteboardRef, long, long, CFStringRef, int, void (^)(Boolean)));
 extern int CFPasteboardResolvePromisedData(CFPasteboardRef, long gen);
+extern int CFPasteboardSetPasteVerificationToken(CFPasteboardRef, CFDataRef);
+extern int CFPasteboardSetTelemetry(CFPasteboardRef, CFDataRef);
+extern void CFPasteboardAddUserPasteAuthToken(CFPasteboardRef, void *, CFDataRef);
+extern int CFPasteboardSetPasteboardValidationCallbacks(CFPasteboardRef, void *, void *, void *, void *);
 extern void CFPasteboardResolveAllPromisedData(void);
 extern void CFPasteboardBeginDragAndDrop(void);
 extern void CFPasteboardEndDragAndDrop(void);
@@ -402,6 +406,11 @@ int main(int argc, char **argv)
 	out("begin after", "%d", CFPasteboardBeginGeneration(pb));
 	out("set after", "%d", CFPasteboardSetData(pb, CFPasteboardGetGenerationCount(pb), 1, PLAIN, data("after"), 0));
 	get("get after", pb, -1, 1, PLAIN);
+	/* the calls that take the NULL CFPasteboardCreate answers when the server cannot be reached */
+	out("telemetry of NULL", "%d", CFPasteboardSetTelemetry(NULL, NULL));
+	out("token of NULL", "%d", CFPasteboardSetPasteVerificationToken(NULL, NULL));
+	CFPasteboardAddUserPasteAuthToken(NULL, NULL, NULL);
+	out("callbacks of NULL", "%d", CFPasteboardSetPasteboardValidationCallbacks(NULL, NULL, NULL, NULL, NULL));
 	out("done", "1");
 	return 0;
 }
