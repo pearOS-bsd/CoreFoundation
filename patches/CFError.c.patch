@@ -17,7 +17,17 @@
  	}
  	if (reasonOrDesc) CFRelease(reasonOrDesc);
  	return result;
-@@ -549,6 +549,22 @@
+@@ -368,7 +368,8 @@
+     
+     CFDictionaryRef userInfo = _CFErrorGetUserInfo(err);
+     CFStringAppendFormat(context->result, NULL, CFSTR("Error Domain=%@ Code=%ld"), CFErrorGetDomain(err), (long)CFErrorGetCode(err));
+-    CFStringAppendFormat(context->result, NULL, CFSTR(" \"%@\""), desc);
++    // pearOS: as macOS, an error without any description says none
++    if (desc) CFStringAppendFormat(context->result, NULL, CFSTR(" \"%@\""), desc);
+     if (desc && debugDesc && (CFStringGetLength(debugDesc) > 0) && !CFEqual(desc, debugDesc)) CFStringAppendFormat(context->result, NULL, CFSTR(" (%@)"), debugDesc);
+     if (userInfo && CFDictionaryGetCount(userInfo)) {
+         if (context->depth < 3) {   // We only show underlying errors 3 deep by default
+@@ -549,6 +550,22 @@
  #endif
  
  
@@ -40,7 +50,7 @@
  static const void *blockCopyValueCallBack(CFAllocatorRef allocator, const void *value) {return _Block_copy(value);}
  static void blockReleaseValueCallBack(CFAllocatorRef allocator, const void *value) {_Block_release(value);}
  static void __CFErrorSetCallBackForDomainNoLock(CFStringRef domainName, CFErrorUserInfoKeyCallBack callBack);
-@@ -569,6 +585,7 @@
+@@ -569,6 +586,7 @@
          __CFErrorSetCallBackForDomainNoLock(kCFErrorDomainPOSIX, _CFErrorPOSIXCallBack);
  #if TARGET_OS_MAC
          __CFErrorSetCallBackForDomainNoLock(kCFErrorDomainMach, _CFErrorMachCallBack);
