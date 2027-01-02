@@ -22,8 +22,8 @@
      CFDictionaryRef userInfo = _CFErrorGetUserInfo(err);
      CFStringAppendFormat(context->result, NULL, CFSTR("Error Domain=%@ Code=%ld"), CFErrorGetDomain(err), (long)CFErrorGetCode(err));
 -    CFStringAppendFormat(context->result, NULL, CFSTR(" \"%@\""), desc);
-+    // pearOS: as macOS, an error without any description says none
-+    if (desc) CFStringAppendFormat(context->result, NULL, CFSTR(" \"%@\""), desc);
++    // pearOS: as macOS, an error without a description says (null) for itself and nothing as an underlying one
++    if (desc || context->depth == 0) CFStringAppendFormat(context->result, NULL, CFSTR(" \"%@\""), desc);
      if (desc && debugDesc && (CFStringGetLength(debugDesc) > 0) && !CFEqual(desc, debugDesc)) CFStringAppendFormat(context->result, NULL, CFSTR(" (%@)"), debugDesc);
      if (userInfo && CFDictionaryGetCount(userInfo)) {
          if (context->depth < 3) {   // We only show underlying errors 3 deep by default
